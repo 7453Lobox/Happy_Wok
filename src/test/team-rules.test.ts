@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import { countedAccounts, MAX_ACCOUNTS, assignableRoles, canCreate, canDeliver, canEditMenu, canManage, canSetStock, canUseCaja, canUseKitchen, canVoid, visibleMembers } from "@/lib/team-rules";
+
+describe("team access", () => {
+  it("allows at most 4 restaurant accounts, superadmin not counted", () => {
+    expect(MAX_ACCOUNTS).toBe(4);
+    expect(canCreate(3)).toBe(true);
+    expect(canCreate(4)).toBe(false);
+    expect(countedAccounts([{ role: "superadmin" }, { role: "owner" }, { role: "staff" }])).toBe(2);
+  });
+  it("superadmin is hidden from everyone else and cannot be touched", () => {
+    const list = [{ role: "superadmin" as const }, { role: "owner" as const }];
+    expect(visibleMembers("owner", list)).toEqual([{ role: "owner" }]);
+    expect(visibleMembers("superadmin", list)).toHaveLength(2);
+    expect(canManage("owner", "superadmin")).toBe(false);
+  });
+  it("only superadmin can delete or change the owner", () => {
+    expect(canManage("superadmin", "owner")).toBe(true);
+    expect(canManage("admin", "owner")).toBe(false);
+    expect(canManage("owner", "owner")).toBe(false);
+  });
+  it("staff only changes availability", () => {
+    expect(canSetStock("staff")).toBe(true);
+    expect(canEditMenu("staff")).toBe(false);
+    expect(assignableRoles("staff")).toEqual([]);
+  });
+  it("there can only be one owner", () => {
+    expect(assignableRoles("superadmin", [{ role: "owner" }])).not.toContain("owner");
+    expect(assignableRoles("owner")).toEqual(["admin", "caja", "cocina", "domiciliario", "staff"]);
+  });
+  it("caja, cocina and domiciliario roles", () => {
+    expect(canUseCaja("caja")).toBe(true);
+    expect(canUseCaja("cocina")).toBe(false);
+    expect(canUseKitchen("cocina")).toBe(true);
+    expect(canSetStock("domiciliario")).toBe(false);
+    expect(canDeliver("domiciliario")).toBe(true);
+    expect(canVoid("caja")).toBe(false);
+    expect(canVoid("admin")).toBe(true);
+    expect(canManage("admin", "domiciliario")).toBe(true);
+    expect(countedAccounts([{ role: "owner" }, { role: "domiciliario" }, { role: "caja" }])).toBe(2);
+  });
+});

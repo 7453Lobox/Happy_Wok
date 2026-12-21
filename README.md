@@ -1,0 +1,171 @@
+# Happy Wok — Node + MySQL en Hestia
+
+Destino: https://happywok.xatrix.co
+
+## Incluido
+Proyecto derivado de Cuadrados Burger v8 con la misma estructura técnica y el mismo panel, adaptado a la marca y carta de Happy Wok.
+
+- **Sitio público nuevo** con animaciones de scroll (GSAP + ScrollTrigger): parallax en el inicio, franja en movimiento, sección fija con los 3 pasos (pinned), foto que crece a pantalla completa (expand), carrusel horizontal de los 13 arroces al bajar (scroll horizontal) y apariciones (reveal). Con «reducir movimiento» activado en el dispositivo todo se muestra estático. En celular, los pasos y el carrusel usan desplazamiento normal.
+- **Carta impresa completa (46 platos y bebidas)** en `src/data/menu.ts`, con textos normalizados («porción de carne», «cervezas», «michelado»).
+- **Tamaños Medio / Grande** con precio y costo de insumos propios para cada tamaño. En Dashboard y en la matriz Kasavana-Smith cada tamaño cuenta como un plato distinto.
+- **Ejecutivo y Personal configurables:** el cliente elige arroz (y acompañante con pollo o cerdo en el Ejecutivo). El servidor valida la elección; queda en el pedido, en WhatsApp y en Dashboard («Ejecutivos y Personales»). No hay adicionales pagos.
+- **Panel igual a Cuadrados:** Dashboard, Editar menú (vista de tarjetas y vista clásica), Menú Digital QR, Equipo y accesos, Mi contraseña, Suscripción y Pagos. Tres temas (Happy Wok, oscuro y claro). Roles SuperAdmin, Propietario, Administrador y Cocina/Caja; máximo 4 cuentas sin contar el SuperAdmin.
+- Fotos y fuentes locales (Montserrat y DM Sans), MySQL, sesiones propias y carrito persistente. El ZIP incluye fuente, no dependencias instaladas ni archivos compilados: se compila en el VPS.
+
+Cada pedido se valida y se guarda en MySQL antes de abrir WhatsApp (número 320 305 6948). En Ventas se incluyen todos los pedidos enviados, incluso los cancelados; cancelar solo cambia su estado de control interno. El costo de insumos es opcional y solo se muestra dentro del panel.
+
+Suscripción y Pagos funcionan igual que en Cuadrados. **`database/import.sql` crea una suscripción Pro de ejemplo (18/12/2026, pagada hasta 18/01/2027, ciclo hasta 18/12/2027): ajusta esas fechas antes de entregar** con el `UPDATE` que trae comentado el archivo. Wompi queda deshabilitado hasta configurar sus cuatro credenciales reales.
+
+### Fotos
+Solo hay 4 fotos reales (bowl con queso, ejecutivo con crocante, bowl con carne y fachada). Los platos sin foto usan ilustraciones de la marca por categoría. Sube las fotos reales desde **Editar menú → Editar → Subir foto**.
+
+## Novedades v3.2
+- Corregido de raíz el error de collation de la pestaña Caja: las tablas de cuentas (`accounts`, `user_roles`, `sessions`…) no fijaban collation y en MariaDB 11 tomaban `utf8mb4_uca1400_ai_ci`, mientras pedidos y caja usan `utf8mb4_unicode_ci`. `update.sql` ahora iguala las columnas de caja que guardan una cuenta (domiciliario, cajera, quién abre la caja) con la de `accounts`, y las instalaciones nuevas crean todas las tablas con la misma collation.
+
+## Novedades v3.1
+- Corregido: la pestaña Caja fallaba («No se pudo completar la operación») en servidores con MariaDB 11, porque las tablas de caja tenían otra collation (utf8mb4_unicode_ci frente a utf8mb4_uca1400_ai_ci). `update.sql` ahora las iguala a la de las tablas existentes.
+- Pagos: las opciones de 1, 6 y 12 meses se muestran como filas, sin cortar el precio.
+
+## Novedades v3 · Fase 1: Caja, Cocina y Domicilios (módulos)
+Todo se activa por restaurante en **Super Admin → Módulos contratados**. Sin módulos, el sitio funciona igual que antes.
+
+- **Pedido por WhatsApp con código**: cada pedido lleva `#HW-0142` en el mensaje. La caja lo confirma escribiendo el código (o tocando la tarjeta «Esperando su WhatsApp»). Los que no llegan en 30 min quedan como «No enviados» y no cuentan en el Dashboard.
+- **Propina voluntaria** en «Tu pedido» (No / 5 % / 10 % / Otro). En caja se ve el valor que eligió el cliente; si no eligió, la cajera puede agregarla al cobrar. Va separada de las ventas.
+- **Caja** (roles Caja, Administrador, Propietario): abrir caja con base, **Enviar comanda** y **Facturar** en cualquier orden, cobro **mixto** (efectivo con cambio, tarjeta, Nequi, Bancolombia, Daviplata, transferencia), **Comprobante de caja** con consecutivo (`HW-000123`), reimpresión, cancelación, **anulación** con motivo (solo administradores) y **cierre de caja** con efectivo esperado vs. contado.
+- **Cocina**: con el interruptor «Tengo pantalla en cocina» (Ajustes de caja) aparece la pestaña Cocina con Pendiente · En preparación · Terminado, cronómetro y sonido. Sin pantalla, solo sale la comanda impresa y la caja marca «Terminado».
+- **Domicilios**: rol **Domiciliario** (no cuenta en el límite de cuentas). La caja asigna, se imprime el ticket de despacho (dirección, lo que hay que cobrar y el cambio), el domiciliario marca «Entregado» desde su celular y la caja hace la **liquidación** del efectivo.
+- **Impresoras**: Ajustes de caja → Impresoras. Con el **Conector de impresoras Happy Wok** (Windows, `public/downloads/Conector-Impresoras-HappyWok.zip`) los tickets salen directo en ESC/POS a una impresora USB instalada en Windows o de red (IP:9100), con corte y cajón monedero. Sin conector, se usa la impresión del navegador. Cada computador guarda sus impresoras.
+- **Roles nuevos**: Caja, Cocina y Domiciliario (el anterior «Cocina / Caja» sigue funcionando).
+- **Precios**: Pro $70.000/mes, Multi $90.000/mes; módulos Caja $33.300, Pantalla de cocina $26.700, Mesero $22.900, Domicilios $17.100 (los cuatro = $100.000); facturación electrónica = costo del proveedor + $25.000. Pagos de 6 meses con 10 % y de 12 meses con 15 % de descuento.
+
+**Actualizar**: los mismos pasos de siempre; `database/update.sql` es obligatorio (crea las tablas de caja y agrega columnas). Se puede ejecutar varias veces.
+
+**Conector** (código en `connector/`): `connector/build.sh` vuelve a generar `HappyWokPrint.exe` y el ZIP. Para otro restaurante, cambia el dominio en `connector/config.json`.
+
+## Novedades v2.3
+- **QR para mesas**: PDF tamaño carta horizontal con 2 ejemplares por hoja y línea de corte.
+  - Interruptor **Número de mesa**: «Todas las mesas» genera un ZIP con una hoja por cada 2 mesas (20 mesas = 10 hojas) más un PDF con todas; «Solo una mesa» genera una hoja con 2 copias de esa mesa.
+  - Interruptor **Zona NFC**: agrega el icono y «Acerca tu teléfono aquí». Se pega encima una etiqueta NFC (NTAG213) grabada con el enlace de la carta.
+- **Tu pedido**: miniatura del plato, cantidad entre la foto y el precio; a los 3 s sugiere una bebida (o postre, si los hay) cuando el pedido no tiene ninguna.
+- **Celulares**: la página ya no queda más ancha que la pantalla (franja roja inclinada y filas de la carta); encabezado del panel en una sola línea.
+
+## Novedades v2.2 · Correcciones
+- La landing ya no tiene bloque de categorías: el menú está solo en la pestaña «Carta» (`/carta`).
+- La página de la carta solo muestra el título «Menú Happy Wok» (centrado), los datos del local y la carta, con el fondo de iconos de wok en toda la página.
+- Corregido: al ir de la landing a la carta sin recargar, la página se caía («This page didn't load») y quedaban pegadas las secciones «Fuego alto» y arroces. El logo vuelve siempre al hero.
+
+## Novedades v2.1 · Fotos, modalidades del sitio y precios
+- **Sonrisa de la marca** bajo «feliz.» en el hero: trazada en vector desde la imagen enviada, grande y animada.
+- **Fotos reales generadas**: 9 categorías, los 2 primeros platos de cada categoría (el Ejecutivo conserva su foto original) y el paso 01 «Fuego alto». En WebP, ~2 MB en total.
+- **Super Admin → «Plan y modalidad del sitio»** (solo SuperAdmin): plan, qué muestra la web y bono de landing. El cambio se ve en el sitio en menos de 15 s.
+  - **Menú + Landing**: landing con animaciones + página `/carta` con pedidos.
+  - **Solo menú**: `/` redirige a `/carta`; sin enlaces de la landing.
+  - **Solo landing** (solo plan Esencial): `/carta` redirige a `/`; sin carrito, los botones piden por WhatsApp.
+- **Precios** (anuales):
+  - Digital Esencial: $1.150.000 · Menú **o** Landing.
+  - Pro Autogestionable Full (con landing): $2.150.000 + $90.000/mes · sin landing: $1.500.000 + $90.000/mes.
+  - Multi-Sedes & Cadenas (con landing): $2.650.000 + $90.000/mes · sin landing: $2.150.000 + $90.000/mes · + $650.000 y $90.000/mes por sede adicional.
+  - **Landing de regalo**: en Pro/Multi con Menú + Landing, cobra el precio sin landing y muestra la insignia «Landing de regalo» en Suscripción.
+- Base de datos: `database/update.sql` añade `subscriptions.site_mode` y `landing_bonus` (se puede ejecutar varias veces).
+
+## Novedades v2
+- **Carta en su propia página:** `https://happywok.xatrix.co/carta`. «Ver la carta», la pestaña «Carta» y las tarjetas de categorías de la página principal llevan ahí; `/carta#cat-arroces` abre una categoría directamente. El carrito es el mismo en las dos páginas.
+- **QR negro y apuntando a `/carta`** por defecto (se puede cambiar en el panel).
+- **Panel con más contraste** (crema, blanco y dorado) y pestaña **Pagos** reajustada para temas claros y celular.
+- **Pestaña Super Admin** (solo SuperAdmin): cargar datos de prueba para el Dashboard (60 días, marcados como prueba), borrarlos sin tocar los pedidos reales, y borrar todos los pedidos con advertencia, contraseña del SuperAdmin y la frase `BORRAR TODO`. La verificación en dos pasos (2FA) queda pendiente de configurar.
+- **Planes nuevos:** Digital Esencial $1.150.000/año · Pro Autogestionable $1.500.000/año + $90.000/mes · Multi-Sedes $2.150.000/año + $650.000 y $90.000/mes por sede adicional. Pro y Multi incluyen la landing principal.
+- Las imágenes hiperrealistas de categorías, platos y el paso 01 se agregan cuando estén generadas (prompts en el documento compartido).
+
+## Actualizar el VPS a v3.2 (sin tocar nginx ni otros sitios)
+La app sigue en el puerto 3005 con la plantilla `node-3005`. No cambies nginx ni uses `fuser`.
+
+```bash
+rm -rf /root/happywok-v2 && mkdir -p /root/happywok-v2 && unzip -o /root/happy-wok-hestia_v3.2.zip -d /root/happywok-v2
+cd /home/xatrix/web/happywok.xatrix.co/private/happy-wok
+cp -a /root/happywok-v2/happy-wok/. .
+mariadb xatrix_happytrix_db < database/update.sql
+npm install --legacy-peer-deps
+npm run test
+npm run build
+chown -R xatrix:xatrix /home/xatrix/web/happywok.xatrix.co/private/happy-wok
+chmod 600 .env
+systemctl restart happywok.service
+curl -s http://127.0.0.1:3005/carta | grep -ao "<title>[^<]*"
+```
+Sirve igual desde cualquier versión anterior. El ZIP no trae `.env`, así que tu configuración se conserva. `update.sql` solo agrega lo que falta y se puede ejecutar más de una vez.
+
+## Instalación nueva
+1. Usa Node 22.12+ o 24 y MySQL 8 / MariaDB 10.6+, UTF-8 (utf8mb4). Necesitas acceso SSH y gestionar un servicio Node.
+2. Descomprime en `/home/xatrix/web/happywok.xatrix.co/private/apps/happy-wok`, **fuera de public_html/public**. No publiques código ni `.env`.
+3. Crea la base y su usuario en Hestia. Importa `database/import.sql` en esa base vacía (incluye esquema y datos iniciales). No vuelve a crear ni contiene contraseñas anteriores.
+4. Copia `.env.example` como `.env`. Configura MYSQL_URL como URL `mysql://` con tus propios usuario, contraseña, host y base. Codifica caracteres especiales de la contraseña. Mantén APP_ORIGIN con el dominio real. Permisos `.env`: `chmod 600 .env`.
+5. Ejecuta `npm install --legacy-peer-deps`, `npm run test` y `npm run build`.
+6. Ejecuta `npm run account` en una terminal SSH. Escribe el correo del SuperAdmin inicial (`xatrixdesing@gmail.com`, reemplázalo si quieres) y una contraseña nueva (entrada oculta). Las cuentas exportadas no podrán ingresar hasta establecer una nueva contraseña. El comando también permite recuperar cuentas existentes sin revelar sus contraseñas. Protege SSH: quien administra el servidor puede restablecer accesos.
+7. Inicia `npm run start`. Verifica con `curl -I http://127.0.0.1:3000`. Usa `happywok.service.example` con tu usuario y ruta real de Node para que siga activo. Instálalo como servicio systemd y habilítalo. No ejecutes la aplicación como root.
+8. En Hestia, adapta una copia de las plantillas web HTTP y HTTPS para dirigir este dominio a `127.0.0.1:3000` (fragmento `nginx-location.example`). No agregues dos bloques `location /`. Asigna esa plantilla al dominio y activa certificado TLS.
+9. En Cloudflare, apunta el subdominio a tu VPS y usa SSL **Full (strict)** con certificado válido. No caches `/admin`, `/reset-password` ni peticiones `/_serverFn/`. Nunca caches respuestas con cookies de sesión. Verifica que no se cacheen los cambios de menú ni los pedidos.
+10. Comprueba desde el dominio: iniciar/cerrar sesión, crear un acceso, roles, editar menú, enviar un pedido de prueba y verlo en Dashboard. Elimina ese pedido de prueba desde MySQL si no debe quedar en las estadísticas.
+
+## Actualizar una instalación existente
+**No importes `database/import.sql`: sobrescribiría cambios de la carta.** No borres `.env` ni la base de datos.
+
+1. Haz una copia de seguridad de la base y de la carpeta actual.
+2. El ZIP contiene una carpeta raíz `happy-wok`. Extrae en una carpeta temporal y copia **su contenido** sobre la aplicación, no la carpeta raíz dentro de otra `happy-wok`. Conserva `.env`. Para este VPS, si subes el ZIP a `/root`:
+
+```bash
+mkdir -p /root/happywok-extraido
+unzip /root/happy-wok-hestia_v1.zip -d /root/happywok-extraido
+cp -a /root/happywok-extraido/happy-wok/. /home/xatrix/web/happywok.xatrix.co/private/apps/happy-wok/
+```
+
+El paquete no incluye `.env`, por lo que no reemplaza tu configuración.
+3. Importa `database/update.sql` en la misma base por SSH (no necesitas phpMyAdmin):
+
+```bash
+cd /home/xatrix/web/happywok.xatrix.co/private/apps/happy-wok
+mariadb -u happywok_db -p xatrix_happywok_db < database/update.sql
+```
+
+Revisa que no aparezca ningún error. La actualización solo agrega las columnas de tamaño (`price_large`, `cost_large`) si faltan; conserva cuentas, carta, pedidos, fotos, suscripción y pagos. Se puede ejecutar más de una vez.
+4. Por SSH, entra a la carpeta de la aplicación y ejecuta:
+
+```bash
+npm install --legacy-peer-deps
+npm run test
+npm run build
+chown -R xatrix:xatrix /home/xatrix/web/happywok.xatrix.co/private/apps/happy-wok
+chmod 600 .env
+sudo systemctl restart happywok.service
+```
+
+5. Revisa la carta, entra a `/admin`, abre **Dashboard** y haz un pedido controlado. Al enviarlo a WhatsApp debe aparecer como pendiente. Después puedes confirmarlo o cancelarlo; ambos estados siguen sumando en Ventas según la regla elegida.
+
+## Recuperación de contraseña
+Opcional: configura SMTP_URL y SMTP_FROM en `.env`, con una cuenta de correo de tu dominio y conexión TLS. Reinicia el servicio. Los enlaces vencen en 30 minutos y solo se usan una vez. Prueba un correo real antes de dar este flujo por operativo. Sin SMTP, el formulario lo comunica; el SuperAdmin puede asignar claves o puedes usar el comando SSH.
+No se envían contraseñas por correo ni avisos de bienvenida.
+
+## Seguridad y privacidad
+- Credenciales MySQL/SMTP solo en `.env`, fuera de la carpeta pública. La aplicación no usa una API key pública para autenticar usuarios: utiliza cookies de sesión HttpOnly, hashes de sesión y autorización de servidor. Los hashes de contraseña no se devuelven al navegador.
+- Roles separados, consultas parametrizadas y validación de datos. El límite de cuatro cuentas excluye el SuperAdmin y se comprueba bajo bloqueo transaccional. Dueño protegido; cocina/caja solo disponibilidad y consulta de pedidos.
+- Los datos de clientes y pedidos solo se entregan a cuentas con acceso al panel. La carta pública no expone costos de insumos. Los precios, nombres, adicionales y salsas se vuelven a comprobar en el servidor antes de guardar un pedido.
+- Cambiar contraseñas/roles revoca sesiones anteriores. Mantén HTTPS y copias de seguridad; ninguna revisión garantiza ser imposible de hackear.
+- **Límite propio de peticiones pendiente de confirmación: no está implementado.** Antes de exposición pública, configura protección de intentos repetidos en Cloudflare/Hestia, con límites más estrictos para ingreso y recuperación. Su disponibilidad depende de tu plan y plantilla; no se afirma que estén activados en tu servidor.
+- robots.txt/noindex no protege datos: las sesiones y permisos sí. La carta es pública para buscadores. No desactives la privacidad del panel para herramientas automatizadas.
+- Los datos de cliente y carrito se guardan en ese navegador. No uses un equipo compartido para datos sensibles; borrar datos del sitio los elimina. Salir a WhatsApp no vacía el carrito.
+- Guarda backups MySQL cifrados fuera del servidor, incluye imágenes/código/configuración; comprueba restauración periódicamente. No incluyas backups ni archivos .env en public_html.
+
+## SEO/AEO/GEO y móvil
+Títulos, descripciones, canonical, sitemap y datos estructurados del restaurante apuntan al dominio de arriba. Solo se incluye la dirección física de Barranquilla (Carrera 27 # 46-20) y el horario publicado por el restaurante: todos los días de 10:00 a. m. a 8:00 p. m. Esto no garantiza posiciones en Google ni menciones en IA. La carta es accesible sin sesión. El panel no se indexa.
+El enlace WhatsApp usa la misma pestaña para evitar bloqueos de ventanas y mantiene el carrito. Verifica desde un iPhone físico que abre WhatsApp y vuelve correctamente; una prueba de navegador no prueba el sistema iOS instalado.
+
+## Estado de verificación
+Consulta `VERIFICACION.md`. La instalación en tu VPS, la configuración DNS/Cloudflare, SMTP y un iPhone físico requieren comprobación allí.
+
+## Activar Wompi después
+Añade a tu `.env` existente WOMPI_PUBLIC_KEY, WOMPI_PRIVATE_KEY, WOMPI_INTEGRITY_SECRET y WOMPI_EVENTS_SECRET. Todas deben ser del mismo ambiente (prueba o producción). No copies `.env.example` sobre `.env` ni compartas las claves en mensajes. Reinicia el servicio tras configurar.
+
+URL de eventos: `https://happywok.xatrix.co/api/public/wompi-webhook`. Debe aceptar POST sin inicio de sesión ni desafíos de Cloudflare, manteniendo la verificación de firma dentro de la aplicación. La confirmación revisa monto y moneda contra el pago registrado y consulta a Wompi por ID desde el servidor con la llave privada. Nunca activa por el retorno del navegador. Prueba primero con el ambiente de pruebas y revisa un pago completo antes de usar dinero real.
+
+PAY_NEQUI, PAY_BANCOLOMBIA y PAY_DAVIPLATA son textos públicos opcionales con el número/cuenta de destino de las renovaciones. Si no se configuran, la pestaña permite solicitar los datos por WhatsApp; no inventa cuentas. Un clic en «Ya pagué» solo registra una solicitud pendiente, no certifica una transferencia. El SuperAdmin debe comprobarla antes de confirmar. El módulo no bloquea el panel al vencer ni envía correos automáticos de cobro.
+
+Documentación Wompi: https://docs.wompi.co/docs/colombia/seguimiento-de-transacciones/ y https://docs.wompi.co/docs/colombia/eventos/.

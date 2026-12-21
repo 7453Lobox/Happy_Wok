@@ -1,0 +1,108 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { KeyRound, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { createMember, deleteMember, listTeam, setMemberPassword, setMemberRole } from "@/lib/team.functions";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { MAX_ACCOUNTS, PASSWORD_HINT, ROLE_LABEL, canManage, type TeamRole } from "@/lib/team-rules";
+import { PasswordField } from "./PasswordField";
+
+const DESC: Record<TeamRole, string> = {
+  superadmin: "Desarrollador",
+  owner: "Control total. Solo el desarrollador puede modificarla.",
+  admin: "Edita toda la carta y gestiona al personal de cocina y caja.",
+  staff: "Cocina y caja juntas (rol anterior): Caja, cocina y Disponible / Agotado.",
+  caja: "Confirma pedidos, envía comandas, cobra y hace el cierre de caja.",
+  cocina: "Ve la pantalla de cocina y marca platos como Disponible o Agotado.",
+  domiciliario: "Solo ve sus entregas. No cuenta en el límite de cuentas.",
+};
+
+export function TeamPanel({ me }: { me: TeamRole }) {
+  const qc = useQueryClient();
+  const list = useServerFn(listTeam), create = useServerFn(createMember), setPw = useServerFn(setMemberPassword), setRole = useServerFn(setMemberRole), del = useServerFn(deleteMember);
+  const q = useQuery({ queryKey: ["team"], queryFn: () => list() });
+  const [email, setEmail] = useState("");
+  const [pw, setPwd] = useState("");
+  const [role, setR] = useState<TeamRole>("caja");
+  const [pwFor, setPwFor] = useState<string | null>(null);
+  const [newPw, setNewPw] = useState("");
+  const [toDelete, setToDelete] = useState<{ id: string; email: string } | null>(null);
+  const refresh = () => qc.invalidateQueries({ queryKey: ["team"] });
+  const err = (e: unknown) => toast.error(e instanceof Error ? e.message : "No se pudo completar");
+
+  const add = useMutation({
+    mutationFn: () => create({ data: { email, password: pw, role: role as Exclude<TeamRole, "superadmin"> } }),
+    onSuccess: () => { toast.success(`Cuenta creada para ${email}. Entrégale su contraseña temporal.`); setEmail(""); setPwd(""); refresh(); },
+    onError: err,
+  });
+  const pwM = useMutation({ mutationFn: (id: string) => setPw({ data: { id, password: newPw } }), onSuccess: () => { toast.success("Contraseña asignada"); setPwFor(null); setNewPw(""); }, onError: err });
+  const roleM = useMutation({ mutationFn: (v: { id: string; role: TeamRole }) => setRole({ data: { id: v.id, role: v.role as Exclude<TeamRole, "superadmin"> } }), onSuccess: () => { toast.success("Rol actualizado"); refresh(); }, onError: err });
+  const delM = useMutation({ mutationFn: (id: string) => del({ data: { id } }), onSuccess: () => { toast.success("Acceso eliminado"); refresh(); }, onError: err });
+
+  const total = q.data?.total ?? 0;
+  const full = total >= MAX_ACCOUNTS;
+  const roles = q.data?.assignable ?? [];
+
+  return (
+    <section className="space-y-5 rounded-b-2xl rounded-tr-2xl border bg-card p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg">Equipo y accesos</h2>
+        <span className={`rounded-full px-3 py-1 text-sm font-semibold ${full ? "bg-destructive text-foreground" : "bg-[var(--card2)]"}`}>{total} de {MAX_ACCOUNTS} cuentas en uso</span>
+      </div>
+
+      {q.isLoading ? <p className="text-muted-foreground">Cargando equipo…</p> : q.isError ? <p className="text-destructive">No se pudo cargar el equipo.</p> : (
+        <div className="space-y-3">
+          {(q.data?.members ?? []).map((m) => {
+            const can = canManage(me, m.role);
+            return (
+              <article key={m.id} className="rounded-xl border bg-[var(--card2)] p-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <ShieldCheck size={18} className="text-[var(--amber)]" />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold">{m.email}</p>
+                    <p className="text-xs text-muted-foreground">{ROLE_LABEL[m.role]} · {DESC[m.role]}</p>
+                  </div>
+                  {can && roles.length > 1 && (
+                    <select aria-label="Rol" className="rounded-md border bg-card px-2 py-1 text-sm" value={m.role} onChange={(e) => roleM.mutate({ id: m.id, role: e.target.value as TeamRole })}>
+                      {[m.role, ...roles.filter((x) => x !== m.role)].map((x) => <option key={x} value={x}>{ROLE_LABEL[x]}</option>)}
+                    </select>
+                  )}
+                  {can && <button className="btn-ghost" onClick={() => { setPwFor(pwFor === m.id ? null : m.id); setNewPw(""); }}><KeyRound size={15} /> Nueva contraseña</button>}
+                  {can && <button className="grid h-9 w-9 place-items-center rounded-lg bg-destructive text-foreground" aria-label={`Eliminar acceso de ${m.email}`} onClick={() => setToDelete({ id: m.id, email: m.email })}><Trash2 size={15} /></button>}
+                  {!can && m.role === "owner" && <span className="text-xs text-muted-foreground">Cuenta protegida</span>}
+                </div>
+                {pwFor === m.id && (
+                  <div className="flex flex-wrap gap-2">
+                    <div className="flex-1 min-w-[200px]"><PasswordField value={newPw} onChange={setNewPw} placeholder="Contraseña temporal (mín. 8)" /></div>
+                    <button className="btn-fire" disabled={pwM.isPending || newPw.length < 8} onClick={() => pwM.mutate(m.id)}>Asignar</button>
+                    <p className="w-full text-xs text-muted-foreground">{PASSWORD_HINT}</p>
+                  </div>
+                )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {roles.length > 0 && (
+        <form className="space-y-3 rounded-xl border p-4" onSubmit={(e) => { e.preventDefault(); if (pw.length < 8) { toast.error("La contraseña temporal debe tener al menos 8 caracteres"); return; } add.mutate(); }}>
+          <h3 className="flex items-center gap-2 text-base"><UserPlus size={17} /> Crear acceso</h3>
+          {full ? <p className="text-sm text-muted-foreground">Ya se usaron las {MAX_ACCOUNTS} cuentas. Elimina una para crear otra.</p> : <>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <input className="adm-field" type="email" placeholder="Correo del empleado" aria-label="Correo del empleado" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <PasswordField value={pw} onChange={setPwd} placeholder="Contraseña temporal" />
+              <select className="adm-field" aria-label="Rol" value={role} onChange={(e) => setR(e.target.value as TeamRole)}>
+                {roles.map((x) => <option key={x} value={x}>{ROLE_LABEL[x]}</option>)}
+              </select>
+            </div>
+            <p className="text-xs text-muted-foreground">{PASSWORD_HINT} {DESC[role]} El empleado podrá cambiar su contraseña en "Mi contraseña".</p>
+            <button className="btn-fire" disabled={add.isPending}>{add.isPending ? "Creando…" : "Crear acceso"}</button>
+          </>}
+        </form>
+      )}
+      <ConfirmDialog open={!!toDelete} title="¿Eliminar este acceso?" text={toDelete ? `La cuenta ${toDelete.email} ya no podrá entrar al panel de Happy Wok.` : ""}
+        onCancel={() => setToDelete(null)} onConfirm={() => { if (toDelete) delM.mutate(toDelete.id); setToDelete(null); }} />
+    </section>
+  );
+}

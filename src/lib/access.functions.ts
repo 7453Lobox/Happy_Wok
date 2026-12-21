@@ -1,0 +1,172 @@
+import { createServerFn, createMiddleware } from '@tanstack/react-start';
+import { getCookie, setCookie, getRequest } from '@tanstack/react-start/server';
+import { z } from 'zod';
+import { canEditMenu, canSetStock, canSeeTeam, countedAccounts, assignableRoles, canManage, visibleMembers, MAX_ACCOUNTS, WEAK_PASSWORD_MSG, type TeamRole } from './team-rules';
+import { MENU } from '@/data/menu';
+import type { MenuRow } from './menu-merge';
+
+const pass = z.string().min(8, WEAK_PASSWORD_MSG).max(72).refine(p => new TextEncoder().encode(p).length<=72 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p) && /[^a-zA-Z0-9]/.test(p), WEAK_PASSWORD_MSG);
+const roleSchema = z.enum(['owner','admin','staff','caja','cocina','domiciliario']);
+const menuSchema = z.object({ id: z.string().regex(/^[a-zA-Z0-9_-]+$/).max(100), category_id: z.string().refine(id => MENU.some(c => c.id === id)), name: z.string().trim().min(1).max(80), price: z.number().int().min(0).max(2000000), price_large: z.number().int().min(0).max(2000000).nullable(), cost: z.number().int().min(0).max(2000000).nullable(), cost_large: z.number().int().min(0).max(2000000).nullable(), description: z.string().max(400).nullable(), tag: z.string().max(30).nullable(), serves: z.string().max(30).nullable(), img: z.string().max(2000000).nullable().refine(v => !v || /^https:\/\//.test(v) || /^\/assets\/[a-zA-Z0-9_./-]+$/.test(v) || /^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(v)), visible: z.boolean(), sold_out: z.boolean(), deleted: z.boolean(), is_custom: z.boolean(), sort: z.number().int() });
+type Member = { id: string; email: string; role: TeamRole; lastSignIn: string | null; password_hash: string | null; session_version: number };
+const COOKIE = 'hw_session';
+const publicFields = 'id,category_id,name,price,price_large,description,tag,serves,img,visible,sold_out,deleted,is_custom,sort';
+const fields = `${publicFields},cost,cost_large`;
+const memberSql = 'SELECT a.*, r.role, a.last_sign_in AS lastSignIn FROM accounts a JOIN user_roles r ON r.user_id=a.id';
+const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+const normalize = (r: MenuRow) => ({ ...r, price: Number(r.price), price_large: num(r.price_large), cost: num(r.cost), cost_large: num(r.cost_large), visible: !!r.visible, sold_out: !!r.sold_out, deleted: !!r.deleted, is_custom: !!r.is_custom });
+const safeErrors = createMiddleware().server(async ({ next }) => {
+  try { return await next(); }
+  catch (error) {
+    if (error instanceof z.ZodError) throw new Error(error.issues[0]?.message ?? 'Datos no válidos');
+    if (error && typeof error==='object' && 'code' in error) {
+      console.error('Fallo de datos', String(error.code));
+      throw new Error('No se pudo completar la operación');
+    }
+    throw error;
+  }
+});
+
+export const access = createServerFn({ method: 'POST' })
+ .middleware([safeErrors])
+ .inputValidator((input: unknown) => z.object({ action: z.enum(['me','login','logout','forgot','reset','changePassword','publicMenu','adminMenu','saveMenu','deleteMenu','stock','team','createMember','setMemberPassword','setMemberRole','deleteMember','getQrLogo','setQrLogo']), payload: z.unknown().optional() }).parse(input))
+ .handler(async ({ data }) => {
+  const { database, rows } = await import('./db.server');
+  const { createHash, randomBytes, randomUUID } = await import('node:crypto');
+  const bcrypt = await import('bcryptjs');
+  const db = database();
+  const sha = (v: string) => createHash('sha256').update(v).digest('hex');
+  const request = getRequest();
+  const origin = process.env['APP_ORIGIN'];
+  if (!origin) throw new Error('Configura APP_ORIGIN');
+  if (request.headers.get('origin') && request.headers.get('origin') !== origin && request.headers.get('origin') !== new URL(request.url).origin) throw new Error('Solicitud no permitida');
+  const cookieOptions = { httpOnly: true, secure: new URL(origin).protocol === 'https:', sameSite: 'lax' as const, path: '/' };
+  const [actor] = await rows<Member>(db, `${memberSql} JOIN sessions s ON s.user_id=a.id WHERE s.token_hash=? AND s.expires_at>UTC_TIMESTAMP() AND s.version=a.session_version`, [sha(getCookie(COOKIE) ?? '')]);
+  const p = data.payload;
+  const issueSession = async (u: Member) => {
+    const token = randomBytes(32).toString('hex');
+    await db.execute('DELETE FROM sessions WHERE expires_at<UTC_TIMESTAMP()');
+    await db.execute('INSERT INTO sessions(token_hash,user_id,version,expires_at) VALUES (?,?,?,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 12 HOUR))', [sha(token), u.id, u.session_version]);
+    setCookie(COOKIE, token, { ...cookieOptions, maxAge: 43200 });
+  };
+  const invalidate = async (conn: typeof db | Awaited<ReturnType<typeof db.getConnection>>, id: string) => {
+    await conn.execute('UPDATE accounts SET session_version=session_version+1 WHERE id=?',[id]);
+    await conn.execute('DELETE FROM sessions WHERE user_id=?',[id]);
+  };
+  if (data.action === 'me') return { user: actor ? { id: actor.id, email: actor.email } : null, role: actor?.role ?? null };
+  if (data.action === 'publicMenu' || data.action === 'adminMenu') {
+    if (data.action === 'adminMenu' && !actor) throw new Error('Inicia sesión');
+    // Include hidden overrides so bundled base dishes cannot reappear as visible; costs stay admin-only.
+    const list = await rows<MenuRow>(db, `SELECT ${data.action === 'adminMenu' ? fields : publicFields} FROM menu_items`);
+    const stock = await rows<{item_id:string; sold_out:boolean}>(db,'SELECT item_id,sold_out FROM menu_stock');
+    const safeList = list.map(normalize).map(r => data.action==='publicMenu' && (!r.visible || r.deleted)
+      ? { ...r, name:'', description:null, img:null, price:0, price_large:null, tag:null, serves:null }
+      : r);
+    return { rows: safeList, stock: Object.fromEntries(stock.map(s => [s.item_id, !!s.sold_out])) };
+  }
+  if (data.action === 'getQrLogo') {
+    if (!actor || !canEditMenu(actor.role)) throw new Error('Sin permiso');
+    const [r] = await rows<{value:string|null}>(db,"SELECT value FROM site_settings WHERE `key`='qr_logo'");
+    return { value: r?.value ?? null };
+  }
+  if (data.action === 'login') {
+    const d = z.object({email:z.string().trim().toLowerCase().email().max(255),password:z.string().max(72)}).parse(p);
+    const [u] = await rows<Member>(db, `${memberSql} WHERE a.email=?`,[d.email]);
+    // Dummy hash keeps absent-account checks close to the normal password path.
+    const valid = await bcrypt.compare(d.password,u?.password_hash ?? '$2b$12$C6UzMDM.H6dfI/f/IKcEe.9W9V7jqO4XJQ/bYLJuSyPo1cUjeWSGS');
+    if (!u || !u.password_hash || !valid) throw new Error('Correo o contraseña incorrectos');
+    await db.execute('UPDATE accounts SET last_sign_in=UTC_TIMESTAMP() WHERE id=?',[u.id]);
+    await issueSession(u); return {ok:true};
+  }
+  if (data.action === 'logout') {
+    await db.execute('DELETE FROM sessions WHERE token_hash=?',[sha(getCookie(COOKIE) ?? '')]);
+    setCookie(COOKIE,'',{...cookieOptions,maxAge:0}); return {ok:true};
+  }
+  if (data.action === 'forgot') {
+    const {email} = z.object({email:z.string().trim().toLowerCase().email().max(255)}).parse(p);
+    const smtpUrl = process.env['SMTP_URL'], from = process.env['SMTP_FROM'];
+    if (!smtpUrl || !from) throw new Error('La recuperación por correo no está configurada. Contacta al administrador.');
+    const [u] = await rows<Member>(db,`${memberSql} WHERE a.email=?`,[email]);
+    if (u) {
+      const token = randomBytes(32).toString('hex');
+      await db.execute('DELETE FROM password_resets WHERE expires_at<UTC_TIMESTAMP()');
+      await db.execute('INSERT INTO password_resets VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 MINUTE))',[sha(token),u.id]);
+      const {default:nodemailer} = await import('nodemailer');
+      try { await nodemailer.createTransport(smtpUrl).sendMail({from,to:email,subject:'Recupera tu acceso · Happy Wok',text:`Crea tu nueva contraseña: ${origin}/reset-password?token=${token}\nEl enlace vence en 30 minutos. Si no lo solicitaste, ignora este correo.`}); }
+      catch { await db.execute('DELETE FROM password_resets WHERE token_hash=?',[sha(token)]); console.error('No se pudo enviar recuperación de acceso'); }
+    }
+    return {ok:true};
+  }
+  if (data.action === 'reset') {
+    const d = z.object({token:z.string().regex(/^[a-f0-9]{64}$/),password:pass}).parse(p);
+    const hash = await bcrypt.hash(d.password,12);
+    const conn = await db.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [reset] = await rows<{user_id:string}>(conn,'SELECT user_id FROM password_resets WHERE token_hash=? AND expires_at>UTC_TIMESTAMP() FOR UPDATE',[sha(d.token)]);
+      if (!reset) throw new Error('El enlace venció. Pide uno nuevo.');
+      await conn.execute('UPDATE accounts SET password_hash=? WHERE id=?',[hash,reset.user_id]);
+      await invalidate(conn,reset.user_id);
+      await conn.execute('DELETE FROM password_resets WHERE user_id=?',[reset.user_id]);
+      await conn.commit(); return {ok:true};
+    } catch(e) {await conn.rollback(); throw e;} finally {conn.release();}
+  }
+  if (!actor) throw new Error('Inicia sesión');
+  if (data.action === 'changePassword') {
+    const d = z.object({current:z.string().max(72),password:pass}).parse(p);
+    if (!actor.password_hash || !await bcrypt.compare(d.current,actor.password_hash)) throw new Error('La contraseña actual no es correcta');
+    const hash = await bcrypt.hash(d.password,12);
+    const conn = await db.getConnection();
+    try { await conn.beginTransaction(); await conn.execute('UPDATE accounts SET password_hash=? WHERE id=?',[hash,actor.id]); await invalidate(conn,actor.id); await conn.commit(); }
+    catch(e) {await conn.rollback(); throw e;} finally {conn.release();}
+    await issueSession({...actor,session_version:actor.session_version+1}); return {ok:true};
+  }
+  if (data.action === 'setQrLogo') {
+    if (!canEditMenu(actor.role)) throw new Error('No tienes permiso para cambiar el logo');
+    const {value} = z.object({value:z.string().max(2000000).regex(/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/).nullable()}).parse(p);
+    if (value) await db.execute("INSERT INTO site_settings(`key`,value) VALUES ('qr_logo',?) ON DUPLICATE KEY UPDATE value=VALUES(value)",[value]);
+    else await db.execute("DELETE FROM site_settings WHERE `key`='qr_logo'");
+    return {ok:true};
+  }
+  if (data.action === 'stock') {
+    if (!canSetStock(actor.role)) throw new Error('Sin permiso');
+    const d=z.object({item_id:z.string().regex(/^[a-zA-Z0-9_-]+$/).max(100),sold_out:z.boolean()}).parse(p);
+    await db.execute('INSERT INTO menu_stock VALUES (?,?) ON DUPLICATE KEY UPDATE sold_out=VALUES(sold_out)',[d.item_id,d.sold_out]); return {ok:true};
+  }
+  if (data.action === 'saveMenu' || data.action === 'deleteMenu') {
+    if (!canEditMenu(actor.role)) throw new Error('Sin permiso');
+    const d = menuSchema.parse(p);
+    const isBase = MENU.some(c => c.items.some(i => i.id === d.id));
+    if (d.is_custom === isBase) throw new Error('Tipo de plato no válido');
+    if (data.action === 'deleteMenu' && !isBase) await db.execute('DELETE FROM menu_items WHERE id=?',[d.id]);
+    else { const values=fields.split(',').map(k => k==='deleted' && data.action==='deleteMenu' ? true : d[k as keyof typeof d]); await db.execute(`INSERT INTO menu_items (${fields}) VALUES (${values.map(()=>'?').join(',')}) ON DUPLICATE KEY UPDATE ${fields.split(',').filter(k=>k!=='id').map(k=>`${k}=VALUES(${k})`).join(',')}`,values); }
+    return {ok:true};
+  }
+  if (!canSeeTeam(actor.role)) throw new Error('Sin permiso');
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    await conn.execute('SELECT id FROM app_lock WHERE id=1 FOR UPDATE');
+    const [fresh] = await rows<Member>(conn, `${memberSql} WHERE a.id=?`, [actor.id]);
+    if (!fresh || fresh.role!==actor.role || fresh.session_version!==actor.session_version) throw new Error('La sesión cambió. Inicia sesión de nuevo.');
+    const members=await rows<Member>(conn,memberSql);
+    const safe=members.map(m=>({id:m.id,email:m.email,role:m.role,lastSignIn:m.lastSignIn}));
+    if(data.action==='team') {await conn.commit(); return {total:countedAccounts(safe),members:visibleMembers(actor.role,safe),assignable:assignableRoles(actor.role,safe)};}
+    if(data.action==='createMember') {
+      const d=z.object({email:z.string().trim().toLowerCase().email().max(255),password:pass,role:roleSchema}).parse(p);
+      if(countedAccounts(safe)>=MAX_ACCOUNTS) throw new Error('Ya se usaron las 4 cuentas disponibles');
+      if(!assignableRoles(actor.role,safe).includes(d.role)) throw new Error('No puedes asignar ese rol');
+      const id=randomUUID();
+      await conn.execute('INSERT INTO accounts(id,email,password_hash) VALUES (?,?,?)',[id,d.email,await bcrypt.hash(d.password,12)]);
+      await conn.execute('INSERT INTO user_roles VALUES (?,?)',[id,d.role]);
+    } else {
+      const d=z.object({id:z.string().uuid(),password:pass.optional(),role:roleSchema.optional()}).parse(p);
+      const target=members.find(m=>m.id===d.id);
+      if(!target || d.id===actor.id || !canManage(actor.role,target.role)) throw new Error('No puedes modificar esta cuenta');
+      if(data.action==='deleteMember') await conn.execute('DELETE FROM accounts WHERE id=?',[d.id]);
+      if(data.action==='setMemberPassword') {const password=pass.parse(d.password);await conn.execute('UPDATE accounts SET password_hash=? WHERE id=?',[await bcrypt.hash(password,12),d.id]);await invalidate(conn,d.id);await conn.execute('DELETE FROM password_resets WHERE user_id=?',[d.id]);}
+      if(data.action==='setMemberRole') {const role=roleSchema.parse(d.role);if(!assignableRoles(actor.role,safe).includes(role))throw new Error('No puedes asignar ese rol');await conn.execute('UPDATE user_roles SET role=? WHERE user_id=?',[role,d.id]);await invalidate(conn,d.id);}
+    }
+    await conn.commit(); return {ok:true};
+  } catch(e) {await conn.rollback(); if(e && typeof e==='object' && 'code' in e && e.code==='ER_DUP_ENTRY')throw new Error('Ese correo ya tiene una cuenta'); throw e;} finally {conn.release();}
+ });

@@ -1,0 +1,151 @@
+CREATE TABLE IF NOT EXISTS app_lock (id INT PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+INSERT IGNORE INTO app_lock VALUES (1);
+CREATE TABLE IF NOT EXISTS accounts (id CHAR(36) PRIMARY KEY, email VARCHAR(255) NOT NULL UNIQUE, password_hash VARCHAR(255) NULL, session_version INT NOT NULL DEFAULT 0, last_sign_in DATETIME NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS user_roles (user_id CHAR(36) PRIMARY KEY, role ENUM('superadmin','owner','admin','staff','caja','cocina','domiciliario') NOT NULL, FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS sessions (token_hash CHAR(64) PRIMARY KEY, user_id CHAR(36) NOT NULL, version INT NOT NULL, expires_at DATETIME NOT NULL, FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE, INDEX (expires_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS password_resets (token_hash CHAR(64) PRIMARY KEY, user_id CHAR(36) NOT NULL, expires_at DATETIME NOT NULL, FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS menu_items (id VARCHAR(100) PRIMARY KEY, category_id VARCHAR(80) NOT NULL, name VARCHAR(80) NOT NULL, price INT UNSIGNED NOT NULL, price_large INT UNSIGNED NULL, cost INT UNSIGNED NULL, cost_large INT UNSIGNED NULL, description VARCHAR(400) NULL, tag VARCHAR(30) NULL, serves VARCHAR(30) NULL, img MEDIUMTEXT NULL, visible BOOLEAN NOT NULL DEFAULT TRUE, sold_out BOOLEAN NOT NULL DEFAULT FALSE, deleted BOOLEAN NOT NULL DEFAULT FALSE, is_custom BOOLEAN NOT NULL DEFAULT FALSE, sort INT NOT NULL DEFAULT 0) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS menu_stock (item_id VARCHAR(100) PRIMARY KEY, sold_out BOOLEAN NOT NULL DEFAULT FALSE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS site_settings (`key` VARCHAR(60) PRIMARY KEY, value MEDIUMTEXT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS orders (
+  id CHAR(36) PRIMARY KEY,
+  client_token CHAR(36) NOT NULL UNIQUE,
+  code VARCHAR(12) NULL UNIQUE,
+  customer_name VARCHAR(60) NOT NULL,
+  customer_phone VARCHAR(10) NOT NULL,
+  delivery ENUM('mesa','domicilio','recoger') NOT NULL,
+  table_number VARCHAR(10) NOT NULL DEFAULT '',
+  address VARCHAR(140) NOT NULL DEFAULT '',
+  payment ENUM('Nequi','Bancolombia','Efectivo') NOT NULL,
+  cash_with VARCHAR(12) NOT NULL DEFAULT '',
+  notes VARCHAR(200) NOT NULL DEFAULT '',
+  status ENUM('pending','confirmed','cancelled') NOT NULL DEFAULT 'pending',
+  total INT UNSIGNED NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  confirmed_at DATETIME(3) NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+  wa_received_at DATETIME(3) NULL,
+  tip INT UNSIGNED NOT NULL DEFAULT 0,
+  tip_percent TINYINT UNSIGNED NULL,
+  tip_by ENUM('none','client','cashier') NOT NULL DEFAULT 'none',
+  kitchen ENUM('none','pending','preparing','done') NOT NULL DEFAULT 'none',
+  kitchen_sent_at DATETIME(3) NULL,
+  kitchen_started_at DATETIME(3) NULL,
+  kitchen_done_at DATETIME(3) NULL,
+  courier_id CHAR(36) NULL,
+  dispatched_at DATETIME(3) NULL,
+  delivered_at DATETIME(3) NULL,
+  receipt_id CHAR(36) NULL,
+  cancel_reason VARCHAR(160) NOT NULL DEFAULT '',
+  INDEX idx_orders_kitchen (kitchen),
+  INDEX idx_orders_created (created_at),
+  INDEX idx_orders_demo (is_demo),
+  INDEX idx_orders_status_created (status,created_at),
+  INDEX idx_orders_delivery (delivery)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS order_items (
+  id CHAR(36) PRIMARY KEY,
+  order_id CHAR(36) NOT NULL,
+  item_id VARCHAR(100) NOT NULL,
+  category_id VARCHAR(80) NOT NULL,
+  name VARCHAR(80) NOT NULL,
+  unit_base_price INT UNSIGNED NOT NULL,
+  unit_cost INT UNSIGNED NULL,
+  quantity INT UNSIGNED NOT NULL,
+  unit_addons_total INT UNSIGNED NOT NULL DEFAULT 0,
+  line_total INT UNSIGNED NOT NULL,
+  addons JSON NOT NULL,
+  sauces JSON NOT NULL,
+  fries_sauces JSON NOT NULL,
+  note VARCHAR(120) NOT NULL DEFAULT '',
+  FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
+  INDEX idx_order_items_order (order_id),
+  INDEX idx_order_items_item (item_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Suscripción y pagos independientes: nunca sobrescribir registros existentes.
+CREATE TABLE IF NOT EXISTS subscriptions (
+  id INT PRIMARY KEY,
+  plan ENUM('esencial','pro','multi','ar') NOT NULL DEFAULT 'pro',
+  started_at DATE NOT NULL,
+  paid_until DATE NOT NULL,
+  cycle_end DATE NOT NULL,
+  site_mode VARCHAR(10) NOT NULL DEFAULT 'full',
+  landing_bonus BOOLEAN NOT NULL DEFAULT FALSE,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS payments (
+  id CHAR(36) PRIMARY KEY,
+  reference VARCHAR(80) NOT NULL UNIQUE,
+  invoice_no INT UNSIGNED NOT NULL AUTO_INCREMENT UNIQUE,
+  concept VARCHAR(255) NOT NULL,
+  months INT UNSIGNED NOT NULL DEFAULT 1,
+  amount INT UNSIGNED NOT NULL,
+  method ENUM('wompi','nequi','bancolombia','daviplata') NOT NULL,
+  status ENUM('pending','paid','failed') NOT NULL DEFAULT 'pending',
+  created_by CHAR(36) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  paid_at DATETIME(3) NULL,
+  period_start DATE NULL,
+  period_end DATE NULL,
+  notify_status VARCHAR(40) NULL,
+  INDEX idx_payments_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Caja, comprobantes de caja, cocina y domicilios (Fase 1).
+CREATE TABLE IF NOT EXISTS counters (name VARCHAR(30) PRIMARY KEY, value INT UNSIGNED NOT NULL DEFAULT 0) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS cash_sessions (
+  id CHAR(36) PRIMARY KEY,
+  opened_by CHAR(36) NOT NULL,
+  opened_at DATETIME(3) NOT NULL,
+  opening_cash INT UNSIGNED NOT NULL DEFAULT 0,
+  closed_by CHAR(36) NULL,
+  closed_at DATETIME(3) NULL,
+  expected_cash INT NULL,
+  counted_cash INT NULL,
+  notes VARCHAR(200) NOT NULL DEFAULT '',
+  INDEX idx_cash_open (closed_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS receipts (
+  id CHAR(36) PRIMARY KEY,
+  prefix VARCHAR(10) NOT NULL DEFAULT '',
+  number INT UNSIGNED NOT NULL,
+  order_id CHAR(36) NULL,
+  session_id CHAR(36) NULL,
+  subtotal INT UNSIGNED NOT NULL,
+  tip INT UNSIGNED NOT NULL DEFAULT 0,
+  total INT UNSIGNED NOT NULL,
+  cashier_id CHAR(36) NOT NULL,
+  created_at DATETIME(3) NOT NULL,
+  voided_at DATETIME(3) NULL,
+  voided_by CHAR(36) NULL,
+  void_reason VARCHAR(160) NOT NULL DEFAULT '',
+  UNIQUE KEY uq_receipt_number (prefix, number),
+  INDEX idx_receipts_session (session_id),
+  INDEX idx_receipts_order (order_id),
+  INDEX idx_receipts_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS receipt_payments (
+  id CHAR(36) PRIMARY KEY,
+  receipt_id CHAR(36) NOT NULL,
+  method ENUM('efectivo','tarjeta','nequi','bancolombia','daviplata','transferencia') NOT NULL,
+  amount INT UNSIGNED NOT NULL,
+  reference VARCHAR(40) NOT NULL DEFAULT '',
+  cash_received INT UNSIGNED NULL,
+  by_courier BOOLEAN NOT NULL DEFAULT FALSE,
+  courier_id CHAR(36) NULL,
+  settlement_id CHAR(36) NULL,
+  FOREIGN KEY (receipt_id) REFERENCES receipts(id) ON DELETE CASCADE,
+  INDEX idx_rp_courier (courier_id, settlement_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS courier_settlements (
+  id CHAR(36) PRIMARY KEY,
+  courier_id CHAR(36) NOT NULL,
+  session_id CHAR(36) NULL,
+  amount INT UNSIGNED NOT NULL,
+  created_by CHAR(36) NOT NULL,
+  created_at DATETIME(3) NOT NULL,
+  INDEX idx_cs_session (session_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+

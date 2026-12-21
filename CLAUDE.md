@@ -1,0 +1,76 @@
+# CLAUDE.md · HAPPY WOK
+
+Contexto para futuras sesiones. Escribir siempre en **español**.
+
+## Cliente
+- HAPPY WOK, restaurante en Barranquilla: "especialistas en arroces al Wok y Asados". Slogan: "Sabemos lo que te hará feliz".
+- Carrera 27 # 46-20 · WhatsApp 3203056948 · Instagram happywokcol · Horario 10 a. m. – 8 p. m.
+
+## Producción
+- Dominio: https://happywok.xatrix.co (VPS con Hestia, detrás de Cloudflare).
+- Node en el puerto **3005**, servicio systemd `happywok.service`, plantilla de proxy Hestia `node-3005`.
+- Carpeta: `/home/xatrix/web/happywok.xatrix.co/private/happy-wok`.
+- Base de datos: MariaDB 11.4, `xatrix_happytrix_db`.
+- Otros sitios en el mismo VPS: Cuadrados Burger :3000, Garden House :3001, menuyapp :3002, mjautopartes :3007.
+- Versión en producción: **v3.2** (pestaña Caja funcionando).
+
+## Stack
+- TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
+- GSAP (animaciones de scroll: Parallax, Reveal, Pinned, Expand, Horizontal), zod, bcryptjs, jspdf, qrcode.
+- Réplica adaptada de "Cuadrados Burger".
+- Comandos: `npm install --legacy-peer-deps`, `npm run test` (69 pruebas en v3.2), `npm run build`, `npm run account`.
+- Conector de impresoras para Windows en `connector/` (se compila con `connector/build.sh`; genera `public/downloads/Conector-Impresoras-HappyWok.zip`, que sí va en git porque el panel lo ofrece).
+
+## Funcionalidad
+- Sitio público: landing animada + `/carta` (46 platos, tamaños Medio/Grande, armador Ejecutivo/Personal). Pedidos por WhatsApp con código `#HW-0000`, propina voluntaria, sugerencia de bebida en "Tu pedido". QR de mesas en PDF (2 por hoja carta) con número de mesa y NFC.
+- Panel `/admin`. Roles: SuperAdmin, Propietario, Administrador, Caja, Cocina, Domiciliario y el antiguo "Cocina / Caja".
+- Pestañas: Dashboard, Caja, Cocina, Mis entregas, Editar menú, Menú Digital QR, Equipo, Ajustes de caja (impresoras), Suscripción, Pagos, Super Admin (datos de prueba, plan y modalidad del sitio, módulos contratados).
+- Fase 1 (v3): Caja (comprobante consecutivo, cobro mixto, propina, comandas, anulación, cierre), pantalla de cocina opcional, domicilios (asignación, ticket de despacho, liquidación), impresión ESC/POS con conector local.
+
+## Precios vigentes (fuente: `src/lib/billing.ts`)
+- Digital Esencial: $1.150.000/año, menú O landing, sin mensualidad.
+- Pro Autogestionable Full: con landing $2.150.000/año + $70.000/mes; sin landing $1.500.000/año + $70.000/mes. El SuperAdmin puede regalar la landing.
+- Multi-Sedes & Cadenas: con landing $2.650.000/año + $90.000/mes; sin landing $2.150.000/año + $90.000/mes. Sede adicional: + $650.000 y $90.000/mes.
+- Módulos/mes: Caja $33.300 · Pantalla de cocina $26.700 · Mesero $22.900 (próximamente) · Domicilios $17.100. Paquete Restaurante Completo (los cuatro) $100.000/mes. Facturación electrónica: costo del proveedor + $25.000 (próximamente).
+- Descuentos: 10 % pagando 6 meses, 15 % pagando 12 meses.
+- Ejemplo: Pro Full + paquete completo = $170.000/mes + anualidad.
+- Competencia: Fudo, armado equivalente ≈ $290.000/mes + IVA, sin web ni marca propia.
+
+## Reglas de trabajo
+- Cambiar solo lo que se pide. Nada "de paso".
+- Antes de algo grande, presentar el plan. Si algo es ambiguo, preguntar.
+- Todo lo nuevo debe ser **modular**: se activa por restaurante desde Super Admin.
+- Verificar: pruebas, compilación y navegador (escritorio y celular 360/390 px, sin desborde horizontal).
+- `.env` nunca se sube a git ni va en el ZIP.
+- **No generar el ZIP de despliegue hasta que se pida.** Al generarlo: excluir node_modules, .output, .env y connector/dist.
+
+### Pasos de actualización del VPS (incluir siempre con el ZIP)
+Subir un ZIP con el administrador de archivos de Hestia reemplaza la carpeta completa y borra node_modules y .output; por eso siempre hay que reinstalar y compilar.
+```bash
+cd /home/xatrix/web/happywok.xatrix.co/private/happy-wok   # siempre volver a entrar
+mariadb xatrix_happytrix_db < database/update.sql
+npm install --legacy-peer-deps
+npm run test
+npm run build
+ls -l .output/server/index.mjs   # si no existe, NO reiniciar: el sitio cae (Cloudflare "Host Error")
+chown -R xatrix:xatrix /home/xatrix/web/happywok.xatrix.co/private/happy-wok
+chmod 600 .env
+systemctl restart happywok.service
+```
+
+### VPS: prohibido
+- NUNCA `fuser -k` ni matar procesos por puerto sin verificar antes con `ss -ltnp`.
+- No modificar nginx; cada sitio usa su plantilla de proxy Hestia (node-PUERTO).
+
+### Base de datos: collations
+- MariaDB 11.4 usa por defecto `utf8mb4_uca1400_ai_ci`. Las tablas de pedidos y caja usan `utf8mb4_unicode_ci`; las de cuentas (`accounts`, `user_roles`, `sessions`…) usan uca1400.
+- Toda tabla o columna nueva debe **declarar su collation**. Las columnas que se cruzan con `accounts.id` deben tener la misma collation que `accounts.id`.
+- `update.sql` ya corrige esto (v3.2) y debe poder ejecutarse varias veces. Probar cambios de BD contra una base con collations mezcladas.
+
+## Pendientes conocidos
+- Probar el conector de impresoras (.exe) en el PC de caja con la impresora real del cliente (modelo aún desconocido).
+- Revisar el responsive en móviles.
+- Fase 2: app del mesero (mapa de mesas, rondas, QR por mesa que precargue la mesa).
+- Fase 3: facturación electrónica, basada en la configuración del proyecto BistroBar (interruptor de activación, proveedor Factus/Alegra/Siigo, resolución, prefijo y rango; impuesto al consumo 8 % configurable).
+- Nueva propuesta comercial en PDF con precios vigentes, página de módulos, comparación con Fudo y validez de 7 días.
+- Del README: 2FA para "Borrar todos los pedidos", límite de peticiones (configurar en Cloudflare/Hestia), fechas reales de suscripción y credenciales Wompi.

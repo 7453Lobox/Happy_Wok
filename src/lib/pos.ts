@@ -1,0 +1,135 @@
+/**
+ * Caja, cocina y domicilios: shared types and pure rules (used by the server, the panel and tests).
+ */
+
+/** Modules the SuperAdmin turns on per restaurant (what the client contracted). */
+export type Modules = {
+  caja: boolean;
+  /** Kitchen screen (tablet or TV) with the three states. */
+  cocina: boolean;
+  domicilios: boolean;
+  /** Next phases: shown as "Próximamente". */
+  mesero: boolean;
+  facturacion: boolean;
+};
+export const DEFAULT_MODULES: Modules = { caja: false, cocina: false, domicilios: false, mesero: false, facturacion: false };
+export const MODULE_INFO: { key: keyof Modules; name: string; desc: string; soon?: boolean }[] = [
+  { key: "caja", name: "Caja", desc: "Confirmar por código, comandas impresas, cobro mixto, propina, comprobante de caja y cierre." },
+  { key: "cocina", name: "Pantalla de cocina", desc: "Tablero Pendiente · En preparación · Terminado en una tablet o televisor." },
+  { key: "domicilios", name: "Domicilios", desc: "Rol Domiciliario, asignación desde caja y liquidación del efectivo." },
+  { key: "mesero", name: "Mesero", desc: "App de toma de pedidos, mapa de mesas y rondas.", soon: true },
+  { key: "facturacion", name: "Facturación electrónica", desc: "Emisión ante la DIAN con proveedor tecnológico.", soon: true },
+];
+
+/** Restaurant settings for caja (Administrador / Propietario). */
+export type PosSettings = {
+  /** The restaurant has a screen in the kitchen (needs the module). */
+  kitchenScreen: boolean;
+  /** With a kitchen screen, also print the comanda on paper. */
+  printWithScreen: boolean;
+  docLabel: "Comprobante de caja" | "Comprobante de venta";
+  prefix: string;
+  headerLines: string[];
+  footer: string;
+  /** Prints the dispatch ticket (address, amount to collect) when a rider is assigned. */
+  dispatchTicket: boolean;
+  /** Voluntary tip choices offered in the cart and at the till. */
+  tipOptions: number[];
+};
+export const DEFAULT_POS: PosSettings = {
+  kitchenScreen: false,
+  printWithScreen: false,
+  docLabel: "Comprobante de caja",
+  prefix: "HW",
+  headerLines: ["Carrera 27 # 46-20, Barranquilla", "Tel. 320 305 6948"],
+  footer: "¡Gracias! Sabemos lo que te hará feliz",
+  dispatchTicket: true,
+  tipOptions: [5, 10],
+};
+
+export const PAY_METHODS = ["efectivo", "tarjeta", "nequi", "bancolombia", "daviplata", "transferencia"] as const;
+export type PayMethod = (typeof PAY_METHODS)[number];
+export const PAY_LABEL: Record<PayMethod, string> = {
+  efectivo: "Efectivo", tarjeta: "Tarjeta", nequi: "Nequi", bancolombia: "Bancolombia", daviplata: "Daviplata", transferencia: "Transferencia",
+};
+/** Payment chosen in the cart → method preselected at the till. */
+export const CART_TO_METHOD: Record<string, PayMethod> = { Efectivo: "efectivo", Nequi: "nequi", Bancolombia: "bancolombia" };
+
+/** Minutes an order waits for its WhatsApp before it is treated as not sent. */
+export const WAIT_MINUTES = 30;
+
+/** "HW-0142" from the running number. */
+export const orderCode = (n: number) => `HW-${String(n).padStart(4, "0")}`;
+/** Reads what the cashier types: "142", "0142", "hw142", "#HW-0142". */
+export function parseCode(input: string): number | null {
+  const m = input.trim().toUpperCase().replace(/\s+/g, "").match(/^#?(?:HW-?)?0*(\d{1,7})$/);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return n > 0 ? n : null;
+}
+
+/** Tip for a percent, rounded to the nearest $100. */
+export const tipFor = (subtotal: number, percent: number) => Math.round((subtotal * percent) / 100 / 100) * 100;
+/** A tip is voluntary and can't exceed half the order. */
+export const validTip = (subtotal: number, tip: number) => Number.isInteger(tip) && tip >= 0 && tip <= Math.floor(subtotal / 2);
+
+export type PaymentInput = { method: PayMethod; amount: number; reference?: string | undefined; cashReceived?: number | null | undefined; byCourier?: boolean | undefined };
+
+/** Error message for a split payment, or null when it is valid. */
+export function paymentError(total: number, payments: PaymentInput[]): string | null {
+  if (!payments.length) return "Agrega al menos un pago";
+  if (payments.some((p) => !Number.isInteger(p.amount) || p.amount <= 0)) return "Cada pago debe ser mayor que cero";
+  const sum = payments.reduce((s, p) => s + p.amount, 0);
+  if (sum !== total) return sum < total ? `Faltan ${money(total - sum)}` : `Sobran ${money(sum - total)}`;
+  for (const p of payments) {
+    if (p.method !== "efectivo" && p.cashReceived != null) return "Solo el efectivo lleva valor recibido";
+    if (p.method === "efectivo" && p.cashReceived != null && p.cashReceived < p.amount) return "El efectivo recibido es menor que el valor a pagar";
+    if (p.byCourier && p.method !== "efectivo") return "Solo el efectivo lo cobra el domiciliario";
+  }
+  return null;
+}
+export const changeFor = (p: Pick<PaymentInput, "method" | "amount" | "cashReceived">) =>
+  p.method === "efectivo" && p.cashReceived != null ? Math.max(0, p.cashReceived - p.amount) : 0;
+
+export type SessionPayment = { method: PayMethod; amount: number; byCourier: boolean; voided: boolean; tip?: number };
+export type SessionSummary = {
+  byMethod: Record<PayMethod, number>;
+  sales: number;
+  tips: number;
+  receipts: number;
+  voided: number;
+  cashSales: number;
+  courierCashPending: number;
+  settlements: number;
+  expectedCash: number;
+};
+
+/**
+ * Till summary. Cash a rider collects only enters the drawer when it is settled, so expected cash is:
+ * opening + cash paid at the till + settlements received.
+ */
+export function summarizeSession(opening: number, receipts: { total: number; tip: number; voided: boolean; payments: { method: PayMethod; amount: number; byCourier: boolean; settled: boolean }[] }[], settlements: number): SessionSummary {
+  const byMethod = Object.fromEntries(PAY_METHODS.map((m) => [m, 0])) as Record<PayMethod, number>;
+  let sales = 0, tips = 0, count = 0, voided = 0, cashSales = 0, pending = 0;
+  for (const r of receipts) {
+    if (r.voided) { voided++; continue; }
+    count++;
+    sales += r.total - r.tip;
+    tips += r.tip;
+    for (const p of r.payments) {
+      byMethod[p.method] += p.amount;
+      if (p.method === "efectivo") {
+        if (p.byCourier) { if (!p.settled) pending += p.amount; }
+        else cashSales += p.amount;
+      }
+    }
+  }
+  return { byMethod, sales, tips, receipts: count, voided, cashSales, courierCashPending: pending, settlements, expectedCash: opening + cashSales + settlements };
+}
+
+export type KitchenState = "none" | "pending" | "preparing" | "done";
+export const KITCHEN_LABEL: Record<KitchenState, string> = { none: "Sin enviar", pending: "Pendiente", preparing: "En preparación", done: "Terminado" };
+export const nextKitchen = (s: KitchenState): KitchenState | null => (s === "pending" ? "preparing" : s === "preparing" ? "done" : null);
+export const prevKitchen = (s: KitchenState): KitchenState | null => (s === "done" ? "preparing" : s === "preparing" ? "pending" : null);
+
+const money = (n: number) => `$${n.toLocaleString("es-CO")}`;

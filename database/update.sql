@@ -1,0 +1,217 @@
+-- Happy Wok · actualización de una instalación existente. Conserva cuentas, carta, pedidos, fotos y pagos.
+-- Se puede ejecutar más de una vez.
+SET NAMES utf8mb4;
+
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'menu_items' AND COLUMN_NAME = 'price_large');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE menu_items ADD COLUMN price_large INT UNSIGNED NULL AFTER price', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'menu_items' AND COLUMN_NAME = 'cost_large');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE menu_items ADD COLUMN cost_large INT UNSIGNED NULL AFTER cost', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+
+-- v2: marca de pedidos de prueba (datos de demostración del Dashboard).
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'is_demo');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN is_demo BOOLEAN NOT NULL DEFAULT FALSE, ADD INDEX idx_orders_demo (is_demo)', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+
+-- v2: modalidad del sitio (Menú + Landing, solo menú o solo landing) y landing de regalo.
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'subscriptions' AND COLUMN_NAME = 'site_mode');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE subscriptions ADD COLUMN site_mode VARCHAR(10) NOT NULL DEFAULT ''full'' AFTER cycle_end', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'subscriptions' AND COLUMN_NAME = 'landing_bonus');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE subscriptions ADD COLUMN landing_bonus BOOLEAN NOT NULL DEFAULT FALSE AFTER site_mode', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+
+-- v3 · Fase 1: Caja, comprobantes de caja, cocina, domicilios y propina.
+ALTER TABLE user_roles MODIFY role ENUM('superadmin','owner','admin','staff','caja','cocina','domiciliario') NOT NULL;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'code');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN code VARCHAR(12) NULL AFTER client_token, ADD UNIQUE KEY uq_orders_code (code)', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'wa_received_at');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN wa_received_at DATETIME(3) NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'tip');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN tip INT UNSIGNED NOT NULL DEFAULT 0', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'tip_percent');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN tip_percent TINYINT UNSIGNED NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'tip_by');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN tip_by ENUM(''none'',''client'',''cashier'') NOT NULL DEFAULT ''none''', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'kitchen');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN kitchen ENUM(''none'',''pending'',''preparing'',''done'') NOT NULL DEFAULT ''none'', ADD INDEX idx_orders_kitchen (kitchen)', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'kitchen_sent_at');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN kitchen_sent_at DATETIME(3) NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'kitchen_started_at');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN kitchen_started_at DATETIME(3) NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'kitchen_done_at');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN kitchen_done_at DATETIME(3) NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'courier_id');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN courier_id CHAR(36) NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'dispatched_at');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN dispatched_at DATETIME(3) NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'delivered_at');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN delivered_at DATETIME(3) NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'receipt_id');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN receipt_id CHAR(36) NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'cancel_reason');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN cancel_reason VARCHAR(160) NOT NULL DEFAULT ''''', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+CREATE TABLE IF NOT EXISTS counters (name VARCHAR(30) PRIMARY KEY, value INT UNSIGNED NOT NULL DEFAULT 0) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS cash_sessions (
+  id CHAR(36) PRIMARY KEY,
+  opened_by CHAR(36) NOT NULL,
+  opened_at DATETIME(3) NOT NULL,
+  opening_cash INT UNSIGNED NOT NULL DEFAULT 0,
+  closed_by CHAR(36) NULL,
+  closed_at DATETIME(3) NULL,
+  expected_cash INT NULL,
+  counted_cash INT NULL,
+  notes VARCHAR(200) NOT NULL DEFAULT '',
+  INDEX idx_cash_open (closed_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS receipts (
+  id CHAR(36) PRIMARY KEY,
+  prefix VARCHAR(10) NOT NULL DEFAULT '',
+  number INT UNSIGNED NOT NULL,
+  order_id CHAR(36) NULL,
+  session_id CHAR(36) NULL,
+  subtotal INT UNSIGNED NOT NULL,
+  tip INT UNSIGNED NOT NULL DEFAULT 0,
+  total INT UNSIGNED NOT NULL,
+  cashier_id CHAR(36) NOT NULL,
+  created_at DATETIME(3) NOT NULL,
+  voided_at DATETIME(3) NULL,
+  voided_by CHAR(36) NULL,
+  void_reason VARCHAR(160) NOT NULL DEFAULT '',
+  UNIQUE KEY uq_receipt_number (prefix, number),
+  INDEX idx_receipts_session (session_id),
+  INDEX idx_receipts_order (order_id),
+  INDEX idx_receipts_created (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS receipt_payments (
+  id CHAR(36) PRIMARY KEY,
+  receipt_id CHAR(36) NOT NULL,
+  method ENUM('efectivo','tarjeta','nequi','bancolombia','daviplata','transferencia') NOT NULL,
+  amount INT UNSIGNED NOT NULL,
+  reference VARCHAR(40) NOT NULL DEFAULT '',
+  cash_received INT UNSIGNED NULL,
+  by_courier BOOLEAN NOT NULL DEFAULT FALSE,
+  courier_id CHAR(36) NULL,
+  settlement_id CHAR(36) NULL,
+  FOREIGN KEY (receipt_id) REFERENCES receipts(id) ON DELETE CASCADE,
+  INDEX idx_rp_courier (courier_id, settlement_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS courier_settlements (
+  id CHAR(36) PRIMARY KEY,
+  courier_id CHAR(36) NOT NULL,
+  session_id CHAR(36) NULL,
+  amount INT UNSIGNED NOT NULL,
+  created_by CHAR(36) NOT NULL,
+  created_at DATETIME(3) NOT NULL,
+  INDEX idx_cs_session (session_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'receipt_payments' AND COLUMN_NAME = 'by_courier');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE receipt_payments ADD COLUMN by_courier BOOLEAN NOT NULL DEFAULT FALSE AFTER cash_received', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql;
+EXECUTE hw_statement;
+DEALLOCATE PREPARE hw_statement;
+
+-- Las tablas de caja usan la misma collation que las tablas existentes (por ejemplo utf8mb4_uca1400_ai_ci en MariaDB 11),
+-- para que los cruces entre pedidos, comprobantes y cuentas funcionen. La llave entre pagos y comprobantes se quita y se
+-- vuelve a crear porque MariaDB no deja cambiar la collation de columnas con llave foránea.
+SET @hw_coll := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'id');
+SET @hw_now := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'receipts' AND COLUMN_NAME = 'id');
+SET @hw_fix := (@hw_coll IS NOT NULL AND @hw_now IS NOT NULL AND @hw_coll <> @hw_now);
+SET @hw_fk := (SELECT CONSTRAINT_NAME FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'receipt_payments' AND REFERENCED_TABLE_NAME = 'receipts' LIMIT 1);
+SET @hw_sql := IF(@hw_fix AND @hw_fk IS NOT NULL, CONCAT('ALTER TABLE receipt_payments DROP FOREIGN KEY `', @hw_fk, '`'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_sql := IF(@hw_fix, CONCAT('ALTER TABLE receipts CONVERT TO CHARACTER SET utf8mb4 COLLATE ', @hw_coll), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_sql := IF(@hw_fix, CONCAT('ALTER TABLE receipt_payments CONVERT TO CHARACTER SET utf8mb4 COLLATE ', @hw_coll), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_sql := IF(@hw_fix, CONCAT('ALTER TABLE cash_sessions CONVERT TO CHARACTER SET utf8mb4 COLLATE ', @hw_coll), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_sql := IF(@hw_fix, CONCAT('ALTER TABLE courier_settlements CONVERT TO CHARACTER SET utf8mb4 COLLATE ', @hw_coll), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_sql := IF(@hw_fix, CONCAT('ALTER TABLE counters CONVERT TO CHARACTER SET utf8mb4 COLLATE ', @hw_coll), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_has_fk := (SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND TABLE_NAME = 'receipt_payments' AND REFERENCED_TABLE_NAME = 'receipts');
+SET @hw_sql := IF(@hw_has_fk = 0, 'ALTER TABLE receipt_payments ADD CONSTRAINT fk_rp_receipt FOREIGN KEY (receipt_id) REFERENCES receipts(id) ON DELETE CASCADE', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+
+-- Columnas que guardan una cuenta (domiciliario, cajera, quién abrió la caja): misma collation que accounts.id,
+-- porque en algunas bases las cuentas y los pedidos quedaron con collations distintas.
+SET @hw_acc := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'accounts' AND COLUMN_NAME = 'id');
+SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'courier_id');
+SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE orders MODIFY courier_id CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'receipts' AND COLUMN_NAME = 'cashier_id');
+SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE receipts MODIFY cashier_id CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NOT NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'receipts' AND COLUMN_NAME = 'voided_by');
+SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE receipts MODIFY voided_by CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'receipt_payments' AND COLUMN_NAME = 'courier_id');
+SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE receipt_payments MODIFY courier_id CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'cash_sessions' AND COLUMN_NAME = 'opened_by');
+SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE cash_sessions MODIFY opened_by CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NOT NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'cash_sessions' AND COLUMN_NAME = 'closed_by');
+SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE cash_sessions MODIFY closed_by CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'courier_settlements' AND COLUMN_NAME = 'courier_id');
+SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE courier_settlements MODIFY courier_id CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NOT NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'courier_settlements' AND COLUMN_NAME = 'created_by');
+SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE courier_settlements MODIFY created_by CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NOT NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
