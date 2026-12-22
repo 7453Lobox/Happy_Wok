@@ -26,7 +26,9 @@ describe("team access", () => {
   });
   it("there can only be one owner", () => {
     expect(assignableRoles("superadmin", [{ role: "owner" }])).not.toContain("owner");
-    expect(assignableRoles("owner")).toEqual(["admin", "caja", "cocina", "domiciliario", "mesero", "staff"]);
+    expect(assignableRoles("owner")).toEqual(["admin", "caja", "cocina", "mesero", "domiciliario"]);
+    expect(assignableRoles("admin")).not.toContain("staff");
+    expect(canManage("admin", "staff")).toBe(true);
   });
   it("caja, cocina and domiciliario roles", () => {
     expect(canUseCaja("caja")).toBe(true);

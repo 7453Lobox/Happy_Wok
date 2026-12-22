@@ -12,7 +12,7 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Carpeta: `/home/xatrix/web/happywok.xatrix.co/private/happy-wok`.
 - Base de datos: MariaDB 11.4, `xatrix_happytrix_db`.
 - Otros sitios en el mismo VPS: Cuadrados Burger :3000, Garden House :3001, menuyapp :3002, mjautopartes :3007.
-- Versión en producción: **v3.2** (pestaña Caja funcionando). En GitHub (`main`) está la v4 (Fase 2 Mesero), probada; el ZIP v4 aún no se ha generado.
+- Versión en producción: **v3.2** (el intento de subir v4 no copió los archivos). En GitHub (`main`) está la v4.1 (Fase 2 Mesero + roles sin «Cocina / Caja» + mensaje de WhatsApp sin «Sede»); ZIP `happy-wok-hestia_v4.1.zip` generado, pendiente de desplegar.
 
 ## Stack
 - TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
@@ -76,7 +76,8 @@ systemctl restart happywok.service
 ## Pendientes conocidos
 - Probar el conector de impresoras (.exe) en el PC de caja con la impresora real del cliente (modelo aún desconocido).
 - Revisar el responsive en móviles.
-- Fase 2 (Mesero) terminada y subida a GitHub: falta el ZIP v4 y desplegarla en el VPS cuando el usuario lo pida.
+- Desplegar v4.1 en el VPS con los pasos del README (verifican la copia antes de seguir).
+- Super Admin «Planes y precios» editables: plan propuesto, esperando respuestas del usuario.
 - Fase 3: facturación electrónica, basada en la configuración del proyecto BistroBar (interruptor de activación, proveedor Factus/Alegra/Siigo, resolución, prefijo y rango; impuesto al consumo 8 % configurable).
 - Nueva propuesta comercial en PDF con precios vigentes, página de módulos, comparación con Fudo y validez de 7 días.
 - Del README: 2FA para "Borrar todos los pedidos", límite de peticiones (configurar en Cloudflare/Hestia), fechas reales de suscripción y credenciales Wompi.

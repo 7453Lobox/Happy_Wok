@@ -39,7 +39,8 @@ export const canSeeTeam = (r: TeamRole | null | undefined) => canEditMenu(r);
 /** Roles the actor may give to a new or existing account. */
 export function assignableRoles(actor: TeamRole | null | undefined, existing: { role: TeamRole }[] = []): TeamRole[] {
   const hasOwner = existing.some((m) => m.role === "owner");
-  const ops: TeamRole[] = ["caja", "cocina", "domiciliario", "mesero", "staff"];
+  // "staff" (old Cocina / Caja) is no longer offered; existing staff accounts keep working.
+  const ops: TeamRole[] = ["caja", "cocina", "mesero", "domiciliario"];
   if (actor === "superadmin") return hasOwner ? ["admin", ...ops] : ["owner", "admin", ...ops];
   if (actor === "owner") return ["admin", ...ops];
   if (actor === "admin") return ops;

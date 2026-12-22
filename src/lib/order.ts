@@ -98,7 +98,8 @@ export function buildMessage(lines: CartLine[], c: Checkout, sedeLabel: string, 
   out.push("", "📋 DATOS DEL CLIENTE:");
   out.push(`Nombre: ${clean(c.name)}`, `Teléfono: ${c.phone}`);
   out.push(c.delivery === "domicilio" ? `Dirección: ${clean(c.address)}` : c.delivery === "mesa" ? `Mesa: ${clean(c.table)}` : "Dirección: Recoge en el local");
-  out.push(`Sede: ${sedeLabel}`, `Hora: ${hora}`);
+  // Single-branch restaurant: no "Sede:" line (sedeLabel kept in the signature for multi-branch clients).
+  out.push(`Hora: ${hora}`);
   out.push(`Forma de pago: ${c.payment.toUpperCase()}${c.payment === "Efectivo" && c.cashWith ? ` (paga con ${clean(c.cashWith)})` : ""}`);
   if (c.notes) out.push(`Notas: ${clean(c.notes)}`);
   out.push("", "¡Gracias por elegir a", "*Happy Wok*! Sabemos lo que te hará feliz 😉");

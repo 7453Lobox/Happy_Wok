@@ -65,6 +65,7 @@ describe("pedido", () => {
     expect(m).toContain("   - Acompañante: Pollo Mielmostaza");
     expect(m).toContain("TOTAL: $125.000*");
     expect(m).toContain("Hora: 20:33");
+    expect(m).not.toContain("Sede:");
     expect(m).toContain("Forma de pago: EFECTIVO");
     expect(m).not.toContain("ORDEN N°");
   });
