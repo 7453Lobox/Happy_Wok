@@ -1,6 +1,11 @@
+import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Maximize2, Undo2 } from "lucide-react";
+import { AlertTriangle, Maximize2, Undo2 } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { MENU as BASE_MENU } from "@/data/menu";
+import { publicMenu } from "@/lib/menu-merge";
+import { menuRowsQuery } from "@/lib/menu-query";
 import { nextKitchen, prevKitchen, type KitchenState } from "@/lib/pos";
 import type { PosOrder } from "@/lib/pos.server";
 import { beep, deliveryText, minutesSince, useNewIds, usePosCall, useTick } from "./shared";
@@ -30,6 +35,24 @@ export function KitchenPanel() {
     onSettled: () => qc.invalidateQueries({ queryKey: BOARD_KEY }),
     onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo actualizar"),
   });
+  // "Ingrediente faltante": the till and the waiters get an alert with sound.
+  const [missing, setMissing] = useState(false);
+  const [itemId, setItemId] = useState("");
+  const [label, setLabel] = useState("");
+  const [note, setNote] = useState("");
+  const { data: menuData } = useQuery({ ...menuRowsQuery, enabled: missing });
+  const dishes = useMemo(() => publicMenu(BASE_MENU, menuData?.rows ?? [], menuData?.stock).flatMap((c) => c.items.map((i) => ({ id: i.id, name: i.name, cat: c.name }))), [menuData]);
+  const alerts = useQuery({
+    queryKey: ["pos-kitchen-alerts"],
+    queryFn: async () => { const r = await call({ action: "kitchenAlerts" }); if (r?.kind !== "alerts") throw new Error("Sin datos"); return r.alerts; },
+    refetchInterval: 8000,
+  });
+  const raise = useMutation({
+    mutationFn: async () => call({ action: "kitchenAlert", itemId: itemId || null, label: label.trim() || dishes.find((d) => d.id === itemId)?.name || "", note }),
+    onSuccess: () => { toast.success("Aviso enviado a caja y meseros"); setMissing(false); setItemId(""); setLabel(""); setNote(""); },
+    onSettled: () => qc.invalidateQueries({ queryKey: ["pos-kitchen-alerts"] }),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo enviar"),
+  });
   const full = () => { const el = document.querySelector(".kds"); if (el && !document.fullscreenElement) void el.requestFullscreen?.(); else void document.exitFullscreen?.(); };
 
   if (q.isLoading) return <section className="pos-wrap"><p className="py-10 text-center text-muted-foreground">Cargando la cocina…</p></section>;
@@ -39,8 +62,33 @@ export function KitchenPanel() {
     <section className="kds">
       <div className="kds-top">
         <h3>Cocina <span>{orders.filter((o) => o.kitchen !== "done").length} en curso</span></h3>
-        <button className="pos-btn" onClick={full}><Maximize2 size={14} /> Pantalla completa</button>
+        <div className="flex flex-wrap gap-2">
+          <button className="pos-btn danger" onClick={() => setMissing(true)}><AlertTriangle size={14} /> Ingrediente faltante</button>
+          <button className="pos-btn" onClick={full}><Maximize2 size={14} /> Pantalla completa</button>
+        </div>
       </div>
+      {(alerts.data ?? []).length > 0 && <p className="kds-alert-sent"><AlertTriangle size={14} /> Avisos sin ver en caja: {alerts.data!.map((a) => a.label).join(", ")}</p>}
+      <Dialog open={missing} onOpenChange={(o) => { if (!raise.isPending) setMissing(o); }}>
+        <DialogContent className="bg-card sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-[var(--amber)]">Ingrediente faltante</DialogTitle>
+            <DialogDescription>Caja y meseros reciben el aviso con sonido.</DialogDescription>
+          </DialogHeader>
+          <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); raise.mutate(); }}>
+            <label className="block text-sm">¿Qué falta?
+              <input className="adm-field mt-1" placeholder="Ej. Cebolla, Arroz, Pollo" maxLength={120} value={label} onChange={(e) => setLabel(e.target.value)} autoFocus />
+            </label>
+            <label className="block text-sm">Plato que no se puede preparar (opcional)
+              <select className="adm-field mt-1" value={itemId} onChange={(e) => setItemId(e.target.value)}>
+                <option value="">— Ninguno en particular —</option>
+                {dishes.map((d) => <option key={d.id} value={d.id}>{d.cat} · {d.name}</option>)}
+              </select>
+            </label>
+            <input className="adm-field" placeholder="Nota (opcional)" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} />
+            <button className="btn-fire w-full" disabled={raise.isPending || (!label.trim() && !itemId)}>Enviar aviso</button>
+          </form>
+        </DialogContent>
+      </Dialog>
       <div className="kds-cols">
         {COLUMNS.map((col) => {
           const list = orders.filter((o) => o.kitchen === col.state);

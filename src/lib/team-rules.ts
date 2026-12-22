@@ -27,6 +27,9 @@ export const canEditMenu = (r: TeamRole | null | undefined) => r === "superadmin
 export const canSetStock = (r: TeamRole | null | undefined) => !!r && (canEditMenu(r) || r === "staff" || r === "caja" || r === "cocina");
 /** Dashboard and menu availability: everyone but the delivery role. */
 export const canSeeDashboard = (r: TeamRole | null | undefined) => canSetStock(r) && r !== "cocina";
+/** Cashiers see only today's numbers; other periods and the QR menu stay with the admins. */
+export const canSeeAllPeriods = (r: TeamRole | null | undefined) => canEditMenu(r);
+export const canSeeQr = (r: TeamRole | null | undefined) => canEditMenu(r);
 export const canUseCaja = (r: TeamRole | null | undefined) => canEditMenu(r) || r === "staff" || r === "caja";
 export const canUseKitchen = (r: TeamRole | null | undefined) => canUseCaja(r) || r === "cocina";
 export const canDeliver = (r: TeamRole | null | undefined) => r === "domiciliario";

@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CheckCircle2, MapPin, MessageCircle, Phone, Wallet } from "lucide-react";
+import { Banknote, CheckCircle2, MapPin, MessageCircle, Phone, Wallet } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fmt } from "@/data/menu";
-import { PAY_LABEL, type PaymentInput } from "@/lib/pos";
+import { CART_TO_METHOD, PAY_LABEL, PAY_METHODS, type PaymentInput, type PayMethod } from "@/lib/pos";
 import type { PosOrder } from "@/lib/pos.server";
 import { ChargeDialog } from "./ChargeDialog";
 import { Pill, ago, beep, clock, useNewIds, usePosCall, useTick } from "./shared";
@@ -22,6 +23,15 @@ export function CourierPanel() {
     refetchInterval: 6000,
   });
   const [changing, setChanging] = useState<PosOrder | null>(null);
+  const [collecting, setCollecting] = useState<PosOrder | null>(null);
+  const [method, setMethod] = useState<PayMethod>("efectivo");
+  // "Cobrar": the rider confirms the customer paid; only then «Entregado» appears.
+  const collectM = useMutation({
+    mutationFn: async (v: { o: PosOrder; method: PayMethod | null; payments: PaymentInput[] | null }) => call({ action: "collect", id: v.o.id, method: v.method, payments: v.payments }),
+    onSuccess: (_r, v) => { setCollecting(null); setChanging(null); toast.success(`Cobro de #${v.o.code} confirmado`); },
+    onSettled: () => qc.invalidateQueries({ queryKey: KEY }),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo guardar"),
+  });
   const deliver = useMutation({
     mutationFn: async (v: { o: PosOrder; payments: PaymentInput[] | null }) => call({ action: "deliver", id: v.o.id, payments: v.payments }),
     onSuccess: (_r, v) => { setChanging(null); toast.success(`#${v.o.code} entregado`); },
@@ -66,10 +76,13 @@ export function CourierPanel() {
               {r && <small>{r.payments.map((p) => `${PAY_LABEL[p.method]} ${fmt(p.amount)}`).join(" + ")}</small>}
               {!r && <small>Aún sin comprobante · pago elegido: {o.payment}{o.cashWith ? ` (paga con ${o.cashWith})` : ""}</small>}
             </div>
-            <div className="flex flex-wrap gap-2">
-              <button className="btn-fire !py-2.5 flex-1" disabled={deliver.isPending} onClick={() => deliver.mutate({ o, payments: null })}><CheckCircle2 size={16} /> Entregado</button>
-              {r && <button className="pos-btn" onClick={() => setChanging(o)}><Wallet size={14} /> Pagó diferente</button>}
+            <div className="courier-actions">
+              {amount > 0 && !o.collected
+                ? <button className="courier-act collect" disabled={collectM.isPending} onClick={() => { setMethod(CART_TO_METHOD[o.payment] ?? "efectivo"); setCollecting(o); }}><Banknote size={17} /> Cobrar {fmt(amount)}</button>
+                : <button className="courier-act deliver" disabled={deliver.isPending} onClick={() => deliver.mutate({ o, payments: null })}><CheckCircle2 size={17} /> Entregado</button>}
+              {r && !o.collected && <button className="courier-act" onClick={() => setChanging(o)}><Wallet size={16} /> Pagó diferente</button>}
             </div>
+            {o.collected && <p className="text-xs text-[var(--wa)]">Cobrado: {PAY_LABEL[o.collected.method]} {fmt(o.collected.amount)} · {clock(o.collected.at)}</p>}
           </article>
         );
       })}
@@ -81,9 +94,32 @@ export function CourierPanel() {
           ))}</div>
         </div>
       )}
+      <Dialog open={!!collecting} onOpenChange={(v) => { if (!v && !collectM.isPending) setCollecting(null); }}>
+        <DialogContent className="bg-card sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-[var(--amber)]">Cobrar #{collecting?.code}</DialogTitle>
+            <DialogDescription>Confirma que recibiste el pago de {collecting?.customerName}.</DialogDescription>
+          </DialogHeader>
+          {collecting && (() => {
+            const r = collecting.receipt && !collecting.receipt.voided ? collecting.receipt : null;
+            return <div className="space-y-3">
+              <p className="text-center text-3xl font-bold">{fmt(collect(collecting))}</p>
+              {r ? <p className="text-center text-sm text-muted-foreground">{r.payments.filter((p) => p.byCourier).map((p) => PAY_LABEL[p.method]).join(" + ") || "Efectivo"}</p> : (
+                <label className="block text-sm">¿Cómo pagó?
+                  <select className="adm-field mt-1" value={method} onChange={(e) => setMethod(e.target.value as PayMethod)}>
+                    {PAY_METHODS.map((m) => <option key={m} value={m}>{PAY_LABEL[m]}</option>)}
+                  </select>
+                </label>
+              )}
+              <button className="btn-fire w-full" disabled={collectM.isPending} onClick={() => collectM.mutate({ o: collecting, method: r ? null : method, payments: null })}>Sí, cobré {fmt(collect(collecting))}</button>
+              {r && <button className="pos-btn w-full justify-center" onClick={() => { setChanging(collecting); setCollecting(null); }}><Wallet size={14} /> Pagó de otra forma</button>}
+            </div>;
+          })()}
+        </DialogContent>
+      </Dialog>
       <ChargeDialog order={changing} open={!!changing} onClose={() => setChanging(null)} busy={deliver.isPending} tipOptions={[]} courierAllowed={false}
         title="¿Cómo pagó?" fixedTotal={changing?.receipt?.total ?? 0}
-        onCharge={(_tip, payments) => changing && deliver.mutate({ o: changing, payments })} />
+        onCharge={(_tip, payments) => changing && collectM.mutate({ o: changing, method: null, payments })} />
     </section>
   );
 }

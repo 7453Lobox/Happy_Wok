@@ -36,7 +36,7 @@ const round = (p: Partial<PosOrder>): PosOrder => ({
   customerName: "Mesa 5", phone: "", delivery: "mesa", table: "5", address: "", payment: "Efectivo", cashWith: "", notes: "",
   subtotal: 0, tip: 0, tipPercent: null, tipBy: "none", kitchen: "pending", kitchenSentAt: "2026-12-21T17:30:00.000Z", kitchenStartedAt: null, kitchenDoneAt: null,
   courierId: null, courier: "", dispatchedAt: null, deliveredAt: null, receipt: null, items: [],
-  tabId: "t1", round: 1, source: "mesero", waiterId: "w1", waiter: "pedro", servedAt: null, comandaPrinted: false, ...p,
+  tabId: "t1", round: 1, source: "mesero", waiterId: "w1", waiter: "pedro", servedAt: null, comandaPrinted: false, collected: null, ...p,
 });
 const r1 = round({ id: "o1", round: 1, subtotal: 70000, kitchen: "done", items: [
   { id: "a", name: "Costeño · Grande", qty: 1, unit: 48000, total: 48000, rice: "", side: "", note: "" },
@@ -91,7 +91,7 @@ describe("table accounts", () => {
 describe("table tickets", () => {
   const receipt: TabReceipt = { id: "r1", prefix: "HW", number: 200, subtotal: 46000, tip: 4600, total: 50600, createdAt: "2026-12-21T18:00:00.000Z", cashier: "caja", voided: false,
     payments: [{ id: "p1", method: "efectivo", amount: 50600, reference: "", cashReceived: 60000, byCourier: false, settled: false }], items: null };
-  const tab: PosTab = { id: "t1", table: "5", zone: "Salón", status: "bill", openedAt: "2026-12-21T17:20:00.000Z", billAt: null, closedAt: null, waiterId: "w1", waiter: "pedro", guests: 2,
+  const tab: PosTab = { id: "t1", table: "5", zone: "Salón", status: "bill", openedAt: "2026-12-21T17:20:00.000Z", billAt: null, closedAt: null, waiterId: "w1", waiter: "pedro", guests: 2, extras: [],
     rounds: [r1, r2, r3], subtotal: 92000, paid: 46000, remaining: 46000, receipts: [receipt], clientTip: 0 };
   it("comanda of a round shows the table, round and waiter", () => {
     const text = layout(comandaTicket(r2), 48).map((l) => l.text).join("\n");
@@ -122,7 +122,7 @@ describe("logo on receipts only", () => {
   const opts = { width: 48, codePage: "pc850" as const, cut: true, drawer: false, logo: raster };
   const hasRaster = (b: Uint8Array) => [...b].some((v, i) => v === 0x1d && b[i + 1] === 0x76 && b[i + 2] === 0x30);
   it("receipts carry the logo, comandas and precuentas don't", () => {
-    const tab: PosTab = { id: "t1", table: "5", zone: "Salón", status: "bill", openedAt: "2026-12-21T17:20:00.000Z", billAt: null, closedAt: null, waiterId: null, waiter: "", guests: 2,
+    const tab: PosTab = { id: "t1", table: "5", zone: "Salón", status: "bill", openedAt: "2026-12-21T17:20:00.000Z", billAt: null, closedAt: null, waiterId: null, waiter: "", guests: 2, extras: [],
       rounds: [r2], subtotal: 22000, paid: 0, remaining: 22000, receipts: [], clientTip: 0 };
     const rec: TabReceipt = { id: "x", prefix: "HW", number: 1, subtotal: 22000, tip: 0, total: 22000, createdAt: "2026-12-21T18:00:00.000Z", cashier: "", voided: false, payments: [], items: null };
     expect(tabReceiptTicket({ ...tab, receipts: [rec] }, rec, DEFAULT_POS).logo).toBe(true);

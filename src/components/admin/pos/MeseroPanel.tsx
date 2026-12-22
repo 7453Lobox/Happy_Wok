@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, ArrowRightLeft, BellRing, ChefHat, Minus, Plus, Receipt, Search, Send, Trash2, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, BellRing, ChefHat, Info, Link2, Minus, Plus, Receipt, Search, Send, Trash2, Users, X } from "lucide-react";
+import { playAddToCartSound } from "@/lib/sfx";
+import { KitchenAlerts } from "./CajaExtras";
 import { uid } from "@/lib/uid";
 import { COMBOS, MENU, PROTEIN_OPTIONS, RICE_OPTIONS, SIDE_OPTIONS, fmt, priceFor, sideLabel, type MenuItem, type Size } from "@/data/menu";
 import { publicMenu } from "@/lib/menu-merge";
@@ -25,7 +27,10 @@ function loadDraft(tabId: string): Draft {
 const saveDraft = (tabId: string, d: Draft) => { try { if (d.lines.length || d.notes) localStorage.setItem(draftKey(tabId), JSON.stringify(d)); else localStorage.removeItem(draftKey(tabId)); } catch { /* ignore */ } };
 
 /** Waiter app: table map, the account of each table, new rounds to the kitchen and "plato listo" alerts. */
-export function MeseroPanel({ role, me }: { role: TeamRole; me: string }) {
+export type ViewMode = "tarjetas" | "clasico";
+const tabLabel = (t: Pick<PosTab, "table" | "extras">) => `Mesa ${[t.table, ...t.extras].join(" + ")}`;
+
+export function MeseroPanel({ role, me, view = "tarjetas" }: { role: TeamRole; me: string; view?: ViewMode | undefined }) {
   useTick(15_000);
   const call = usePosCall();
   const qc = useQueryClient();
@@ -41,7 +46,8 @@ export function MeseroPanel({ role, me }: { role: TeamRole; me: string }) {
   const data = q.data;
   const myId = data?.me ?? me;
   const tabs = useMemo(() => data?.tabs ?? [], [data]);
-  const byTable = useMemo(() => new Map(tabs.map((t) => [t.table, t])), [tabs]);
+  // A joined table shows (and opens) the account of its group.
+  const byTable = useMemo(() => new Map(tabs.flatMap((t) => [[t.table, t] as const, ...t.extras.map((x) => [x, t] as const)])), [tabs]);
   const tables = useMemo(() => tableList(data?.zones ?? []), [data?.zones]);
   const zones = useMemo(() => ["Todas", ...new Set(tables.map((t) => t.zone))], [tables]);
 
@@ -62,6 +68,7 @@ export function MeseroPanel({ role, me }: { role: TeamRole; me: string }) {
 
   return (
     <section className="pos-wrap space-y-4">
+      <KitchenAlerts alerts={data.alerts} />
       <div className="mesa-legend">
         <span className="free">{counts.free} libres</span>
         <span className="open">{counts.open} ocupadas</span>
@@ -75,17 +82,18 @@ export function MeseroPanel({ role, me }: { role: TeamRole; me: string }) {
       {readyRounds.length > 0 && (
         <div className="mesa-ready" role="status"><BellRing size={18} /> Listo para llevar: {readyRounds.map((r) => `Mesa ${r.table}`).filter((v, i, a) => a.indexOf(v) === i).join(", ")}</div>
       )}
-      <div className="mesa-grid">
+      <div className={`mesa-grid ${view === "clasico" ? "list" : ""}`}>
         {shown.map((t) => {
           const tab = byTable.get(t.n);
           const st = tableState(tab);
+          const joined = !!tab && tab.table !== t.n;
           return (
-            <button key={t.n} type="button" className={`mesa ${st}`} onClick={() => setSelected(t.n)} aria-label={`Mesa ${t.n}: ${TABLE_STATE_LABEL[st]}`}>
+            <button key={t.n} type="button" className={`mesa ${st}`} onClick={() => setSelected(tab?.table ?? t.n)} aria-label={`Mesa ${t.n}: ${TABLE_STATE_LABEL[st]}${joined ? `, unida a la Mesa ${tab!.table}` : ""}`}>
               <b>{t.n}</b>
-              {tab ? <>
-                <span>{fmt(tab.subtotal)}</span>
+              {tab ? (joined ? <small><Link2 size={11} className="inline" /> Unida a {tab.table}</small> : <>
+                <span>{fmt(tab.subtotal)}{tab.extras.length ? <small> · +{tab.extras.join("+")}</small> : null}</span>
                 <small>{tab.waiter || "—"} · {ago(tab.openedAt).replace("hace ", "")}</small>
-              </> : <small>Libre</small>}
+              </>) : <small>Libre</small>}
               {st === "ready" && <i aria-hidden><ChefHat size={14} /></i>}
               {st === "bill" && <i aria-hidden><Receipt size={14} /></i>}
             </button>
@@ -96,22 +104,28 @@ export function MeseroPanel({ role, me }: { role: TeamRole; me: string }) {
 
       {selected && (
         <TableView key={selected} table={selected} zone={tables.find((t) => t.n === selected)?.zone ?? ""} tab={byTable.get(selected) ?? null}
-          tables={tables.map((t) => t.n)} busyTables={new Set(tabs.map((t) => t.table))} onClose={() => setSelected(null)} onChanged={refresh}
-          onMoved={(n) => setSelected(n)} />
+          tables={tables.map((t) => t.n)} busyTables={new Set(byTable.keys())} onClose={() => setSelected(null)} onChanged={refresh}
+          onMoved={(n) => setSelected(n)} view={view} />
       )}
     </section>
   );
 }
 
-function TableView({ table, zone, tab, tables, busyTables, onClose, onChanged, onMoved }: {
+function TableView({ table, zone, tab, tables, busyTables, onClose, onChanged, onMoved, view }: {
   table: string; zone: string; tab: PosTab | null; tables: string[]; busyTables: Set<string>;
-  onClose: () => void; onChanged: () => void; onMoved: (n: string) => void;
+  onClose: () => void; onChanged: () => void; onMoved: (n: string) => void; view: ViewMode;
 }) {
   const call = usePosCall();
   const [guests, setGuests] = useState(2);
   const [draft, setDraft] = useState<Draft>(() => (tab ? loadDraft(tab.id) : newDraft()));
   const [picking, setPicking] = useState(false);
   const [moving, setMoving] = useState(false);
+  // Big groups: extra free tables joined to this account (chosen when opening, or later).
+  const [joining, setJoining] = useState(false);
+  const [extras, setExtras] = useState<string[]>(tab?.extras ?? []);
+  useEffect(() => { setExtras(tab?.extras ?? []); }, [tab?.extras.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+  const freeOthers = tables.filter((n) => n !== table && (!busyTables.has(n) || tab?.extras.includes(n)));
+  const toggleExtra = (n: string) => setExtras((x) => (x.includes(n) ? x.filter((y) => y !== n) : [...x, n].sort((a, b) => Number(a) - Number(b))));
   useEffect(() => { if (tab) saveDraft(tab.id, draft); }, [draft, tab?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (tab) setDraft(loadDraft(tab.id)); }, [tab?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -150,7 +164,7 @@ function TableView({ table, zone, tab, tables, busyTables, onClose, onChanged, o
       <header className="mesa-sheet-head">
         <button type="button" className="icon-btn ghost" onClick={onClose} aria-label="Volver al mapa"><ArrowLeft size={20} /></button>
         <div className="min-w-0 flex-1">
-          <h3>Mesa {table} {zone && <small>· {zone}</small>}</h3>
+          <h3>{tab ? tabLabel(tab) : `Mesa ${table}`} {zone && <small>· {zone}</small>}</h3>
           <p>{tab ? `${tab.waiter || "—"} · abierta ${ago(tab.openedAt)}${tab.guests ? ` · ${tab.guests} personas` : ""}` : "Libre"}</p>
         </div>
         <Pill tone={st === "free" ? "muted" : st === "ready" ? "green" : st === "bill" ? "red" : "amber"}>{TABLE_STATE_LABEL[st]}</Pill>
@@ -165,7 +179,16 @@ function TableView({ table, zone, tab, tables, busyTables, onClose, onChanged, o
               <b><Users size={16} /> {guests}</b>
               <button type="button" aria-label="Más personas" onClick={() => setGuests((g) => Math.min(50, g + 1))}><Plus size={18} /></button>
             </div>
-            <button className="btn-fire w-full !py-3" disabled={mut.isPending} onClick={() => run(async () => { await call({ action: "openTab", table, guests }); toast.success(`Mesa ${table} abierta`); setPicking(true); })}>Abrir mesa {table}</button>
+            <div className="text-left">
+              <button type="button" className={`qr-seg ${joining ? "on" : ""}`} onClick={() => setJoining(!joining)}><Link2 size={14} className="mr-1 inline" /> Unir con otras mesas (grupo grande)</button>
+              {joining && <div className="mesa-pick mt-2">
+                {freeOthers.map((n) => <button key={n} type="button" className={extras.includes(n) ? "on" : ""} aria-pressed={extras.includes(n)} onClick={() => toggleExtra(n)}>{n}</button>)}
+                {freeOthers.length === 0 && <p className="text-sm text-muted-foreground">No hay otras mesas libres.</p>}
+              </div>}
+            </div>
+            <button className="btn-fire w-full !py-3" disabled={mut.isPending} onClick={() => run(async () => { await call({ action: "openTab", table, guests, extras: joining ? extras : [] }); toast.success(joining && extras.length ? `Mesas ${[table, ...extras].join(" + ")} abiertas como una sola cuenta` : `Mesa ${table} abierta`); setPicking(true); })}>
+              {joining && extras.length ? `Abrir mesas ${[table, ...extras].join(" + ")}` : `Abrir mesa ${table}`}
+            </button>
           </div>
         ) : (
           <>
@@ -230,9 +253,19 @@ function TableView({ table, zone, tab, tables, busyTables, onClose, onChanged, o
 
             <div className="mesa-actions">
               {tab.status === "open" && tab.subtotal > 0 && <button className="pos-btn" disabled={mut.isPending} onClick={() => run(async () => { await call({ action: "requestBill", tabId: tab.id }); toast.success("La caja ya sabe que la mesa pidió la cuenta"); })}><Receipt size={15} /> Pidió la cuenta</button>}
-              <button className="pos-btn" onClick={() => setMoving(!moving)}><ArrowRightLeft size={15} /> Cambiar o unir mesa</button>
+              <button className="pos-btn" onClick={() => { setJoining(!joining); setMoving(false); }}><Link2 size={15} /> Unir mesas libres</button>
+              <button className="pos-btn" onClick={() => { setMoving(!moving); setJoining(false); }}><ArrowRightLeft size={15} /> Cambiar o unir cuentas</button>
               {tab.subtotal === 0 && !tab.receipts.some((r) => !r.voided) && <button className="pos-btn danger" disabled={mut.isPending} onClick={() => run(async () => { await call({ action: "releaseTab", tabId: tab.id }); toast.success(`Mesa ${table} libre`); onClose(); })}><X size={15} /> Liberar mesa</button>}
             </div>
+            {joining && (
+              <div className="pos-card space-y-2">
+                <p className="text-sm">Elige las mesas libres que se juntan a esta cuenta (toca de nuevo para separarlas).</p>
+                <div className="mesa-pick">
+                  {freeOthers.map((n) => <button key={n} type="button" className={extras.includes(n) ? "on" : ""} aria-pressed={extras.includes(n)} onClick={() => toggleExtra(n)}>{n}</button>)}
+                </div>
+                <button className="btn-fire w-full" disabled={mut.isPending} onClick={() => run(async () => { await call({ action: "setExtras", tabId: tab.id, extras }); toast.success(extras.length ? `Mesas unidas: ${[table, ...extras].join(" + ")}` : "Mesas separadas"); setJoining(false); })}>Guardar</button>
+              </div>
+            )}
             {moving && (
               <div className="pos-card space-y-2">
                 <p className="text-sm">Elige la mesa de destino. Si está ocupada, las dos cuentas se unen en esa mesa.</p>
@@ -247,25 +280,33 @@ function TableView({ table, zone, tab, tables, busyTables, onClose, onChanged, o
           </>
         )}
       </div>
-      {picking && tab && <Picker onClose={() => setPicking(false)} onAdd={addLine} count={draftCount} total={draftTotal} />}
+      {picking && tab && <Picker onClose={() => setPicking(false)} onAdd={addLine} count={draftCount} total={draftTotal} view={view} />}
     </div>
   );
 }
 
-/** Menu picker: search and categories; dishes with sizes or choices ask before adding. */
-function Picker({ onClose, onAdd, count, total }: { onClose: () => void; onAdd: (l: Omit<DLine, "key">) => void; count: number; total: number }) {
+/** Menu picker: photos and details of each dish (read only), search and categories; dishes with sizes or choices ask before adding. */
+function Picker({ onClose, onAdd, count, total, view }: { onClose: () => void; onAdd: (l: Omit<DLine, "key">) => void; count: number; total: number; view: ViewMode }) {
   const { data } = useQuery(menuRowsQuery);
   const menu = useMemo(() => publicMenu(MENU, data?.rows ?? [], data?.stock).filter((c) => c.items.length), [data]);
   const [cat, setCat] = useState("all");
   const [q, setQ] = useState("");
   const [choosing, setChoosing] = useState<MenuItem | null>(null);
+  const [details, setDetails] = useState<(MenuItem & { photo: string }) | null>(null);
   const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const list = menu.flatMap((c) => c.items.map((i) => ({ ...i, cat: c.id }))).filter((i) => (cat === "all" || i.cat === cat) && (!q.trim() || norm(i.name).includes(norm(q.trim()))));
+  const list = menu.flatMap((c) => c.items.map((i) => ({ ...i, cat: c.id, photo: i.img || c.img }))).filter((i) => (cat === "all" || i.cat === cat) && (!q.trim() || norm(i.name).includes(norm(q.trim()))));
   const needsChoice = (i: MenuItem) => !!i.priceLarge || !!COMBOS[i.id];
+  // Clear feedback for the waiter: sound plus "Pedido agregado" (one message at a time, it does not pile up).
+  const added = (l: Omit<DLine, "key">) => {
+    onAdd(l);
+    playAddToCartSound();
+    toast.success(`Pedido agregado: ${l.qty > 1 ? `${l.qty}× ` : ""}${l.name}`, { id: "mesa-added", duration: 1600 });
+  };
   const quickAdd = (i: MenuItem) => {
     if (needsChoice(i)) { setChoosing(i); return; }
-    onAdd({ itemId: i.id, name: i.name, size: "", basePrice: i.price, qty: 1, sauces: [], friesSauces: [], note: "" });
+    added({ itemId: i.id, name: i.name, size: "", basePrice: i.price, qty: 1, sauces: [], friesSauces: [], note: "" });
   };
+  const price = (i: MenuItem) => <>{fmt(i.price)}{i.priceLarge ? <small> / {fmt(i.priceLarge)}</small> : null}</>;
   return (
     <div className="mesa-picker" role="dialog" aria-modal="true" aria-label="Agregar platos">
       <header className="mesa-sheet-head">
@@ -279,23 +320,61 @@ function Picker({ onClose, onAdd, count, total }: { onClose: () => void; onAdd: 
         <button type="button" className={cat === "all" ? "on" : ""} onClick={() => setCat("all")}>Todo</button>
         {menu.map((c) => <button key={c.id} type="button" className={cat === c.id ? "on" : ""} onClick={() => setCat(c.id)}>{c.name}</button>)}
       </nav>
-      <ul className="mesa-items">
-        {list.map((i) => (
-          <li key={i.id}>
-            <button type="button" disabled={i.soldOut} onClick={() => quickAdd(i)}>
-              <span className="min-w-0 flex-1"><b>{i.name}</b>{i.soldOut ? <small className="text-destructive">Agotado</small> : needsChoice(i) && <small>{i.priceLarge ? "Medio o Grande" : "Elige arroz"}</small>}</span>
-              <span className="text-right font-bold">{fmt(i.price)}{i.priceLarge ? <small> / {fmt(i.priceLarge)}</small> : null}</span>
-              {!i.soldOut && <Plus size={18} className="shrink-0 text-primary" />}
-            </button>
-          </li>
-        ))}
-        {list.length === 0 && <li className="pos-empty">No hay platos con ese nombre.</li>}
-      </ul>
+      {view === "tarjetas" ? (
+        <ul className="mesa-cards">
+          {list.map((i) => (
+            <li key={i.id} className={i.soldOut ? "out" : ""}>
+              <button type="button" className="mesa-card-img" onClick={() => setDetails(i)} aria-label={`Ver detalles de ${i.name}`}>
+                <img src={i.photo} alt="" loading="lazy" />
+                {i.soldOut && <span className="mesa-card-out">Agotado</span>}
+              </button>
+              <div className="mesa-card-body">
+                <b>{i.name}</b>
+                <span className="font-bold">{price(i)}</span>
+                {needsChoice(i) && !i.soldOut && <small>{i.priceLarge ? "Medio o Grande" : "Elige arroz"}</small>}
+              </div>
+              <div className="mesa-card-acts">
+                <button type="button" className="pos-btn" onClick={() => setDetails(i)}><Info size={14} /> Detalles</button>
+                <button type="button" className="btn-fire !px-3 !py-2" disabled={i.soldOut} onClick={() => quickAdd(i)} aria-label={`Agregar ${i.name}`}><Plus size={16} /> Agregar</button>
+              </div>
+            </li>
+          ))}
+          {list.length === 0 && <li className="pos-empty">No hay platos con ese nombre.</li>}
+        </ul>
+      ) : (
+        <ul className="mesa-items">
+          {list.map((i) => (
+            <li key={i.id} className="flex items-stretch">
+              <button type="button" disabled={i.soldOut} onClick={() => quickAdd(i)} className="min-w-0 flex-1">
+                <span className="min-w-0 flex-1"><b>{i.name}</b>{i.soldOut ? <small className="text-destructive">Agotado</small> : needsChoice(i) && <small>{i.priceLarge ? "Medio o Grande" : "Elige arroz"}</small>}</span>
+                <span className="text-right font-bold">{price(i)}</span>
+                {!i.soldOut && <Plus size={18} className="shrink-0 text-primary" />}
+              </button>
+              <button type="button" className="mesa-info" onClick={() => setDetails(i)} aria-label={`Ver detalles de ${i.name}`}><Info size={17} /></button>
+            </li>
+          ))}
+          {list.length === 0 && <li className="pos-empty">No hay platos con ese nombre.</li>}
+        </ul>
+      )}
       <footer className="mesa-picker-foot">
         <span key={count} className="mesa-count" aria-live="polite">{count} {count === 1 ? "plato" : "platos"} · <b>{fmt(total)}</b></span>
         <button className="btn-fire !px-5 !py-2.5" onClick={onClose}>Listo</button>
       </footer>
-      {choosing && <Choice item={choosing} onClose={() => setChoosing(null)} onAdd={(l) => { onAdd(l); setChoosing(null); }} />}
+      {details && (
+        <div className="mesa-choice-wrap" role="dialog" aria-modal="true" aria-label={details.name} onClick={() => setDetails(null)}>
+          <div className="mesa-choice" onClick={(e) => e.stopPropagation()}>
+            <img src={details.photo} alt="" className="mesa-detail-img" />
+            <div className="flex items-start justify-between gap-2"><h4>{details.name}</h4><button type="button" className="icon-btn ghost" onClick={() => setDetails(null)} aria-label="Cerrar"><X size={18} /></button></div>
+            <p className="text-lg font-bold">{price(details)}</p>
+            {details.desc && <p className="text-sm">{details.desc}</p>}
+            {details.serves && <p className="text-sm text-muted-foreground">Porción: {details.serves}</p>}
+            {details.tag && <p className="text-sm text-muted-foreground">{details.tag}</p>}
+            {details.soldOut ? <p className="text-sm font-bold text-destructive">Agotado</p>
+              : <button className="btn-fire w-full !py-3" onClick={() => { const d = details; setDetails(null); quickAdd(d); }}><Plus size={16} /> Agregar</button>}
+          </div>
+        </div>
+      )}
+      {choosing && <Choice item={choosing} onClose={() => setChoosing(null)} onAdd={(l) => { added(l); setChoosing(null); }} />}
     </div>
   );
 }

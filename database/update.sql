@@ -34,7 +34,8 @@ EXECUTE hw_statement;
 DEALLOCATE PREPARE hw_statement;
 
 -- v3 · Fase 1: Caja, comprobantes de caja, cocina, domicilios y propina.
-ALTER TABLE user_roles MODIFY role ENUM('superadmin','owner','admin','staff','caja','cocina','domiciliario') NOT NULL;
+-- Incluye 'mesero' (v4): si no, volver a ejecutar este archivo con cuentas de mesero falla aquí y no aplica lo que sigue.
+ALTER TABLE user_roles MODIFY role ENUM('superadmin','owner','admin','staff','caja','cocina','domiciliario','mesero') NOT NULL;
 SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'code');
 SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN code VARCHAR(12) NULL AFTER client_token, ADD UNIQUE KEY uq_orders_code (code)', 'SELECT 1');
 PREPARE hw_statement FROM @hw_sql;
@@ -267,4 +268,50 @@ SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw
 PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
 SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'waiter_id');
 SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE orders MODIFY waiter_id CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+
+-- v4.2 · Nombre de cada cuenta, cobro del domiciliario, mesas unidas y alertas de cocina.
+-- Cada columna de texto declara la collation de su tabla; las que guardan una cuenta usan la de accounts.id.
+SET @hw_c := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'accounts' AND COLUMN_NAME = 'email');
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'accounts' AND COLUMN_NAME = 'display_name');
+SET @hw_sql := IF(@hw_exists = 0, CONCAT('ALTER TABLE accounts ADD COLUMN display_name VARCHAR(60) CHARACTER SET utf8mb4 COLLATE ', @hw_c, ' NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+
+SET @hw_c := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'id');
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'courier_collected_at');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN courier_collected_at DATETIME(3) NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'courier_collected_method');
+SET @hw_sql := IF(@hw_exists = 0, CONCAT('ALTER TABLE orders ADD COLUMN courier_collected_method VARCHAR(20) CHARACTER SET utf8mb4 COLLATE ', @hw_c, ' NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'courier_collected_amount');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN courier_collected_amount INT UNSIGNED NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+
+SET @hw_c := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'table_tabs' AND COLUMN_NAME = 'id');
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'table_tabs' AND COLUMN_NAME = 'extra_tables');
+SET @hw_sql := IF(@hw_exists = 0, CONCAT('ALTER TABLE table_tabs ADD COLUMN extra_tables VARCHAR(60) CHARACTER SET utf8mb4 COLLATE ', @hw_c, ' NOT NULL DEFAULT '''''), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+
+CREATE TABLE IF NOT EXISTS kitchen_alerts (
+  id CHAR(36) PRIMARY KEY,
+  item_id VARCHAR(100) NULL,
+  label VARCHAR(120) NOT NULL,
+  note VARCHAR(200) NOT NULL DEFAULT '',
+  created_by CHAR(36) NULL,
+  created_at DATETIME(3) NOT NULL,
+  seen_at DATETIME(3) NULL,
+  seen_by CHAR(36) NULL,
+  INDEX idx_kitchen_alerts (seen_at, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @hw_coll := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'id');
+SET @hw_now := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'kitchen_alerts' AND COLUMN_NAME = 'id');
+SET @hw_sql := IF(@hw_coll IS NOT NULL AND @hw_now IS NOT NULL AND @hw_coll <> @hw_now, CONCAT('ALTER TABLE kitchen_alerts CONVERT TO CHARACTER SET utf8mb4 COLLATE ', @hw_coll), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_acc := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'accounts' AND COLUMN_NAME = 'id');
+SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'kitchen_alerts' AND COLUMN_NAME = 'created_by');
+SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE kitchen_alerts MODIFY created_by CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'kitchen_alerts' AND COLUMN_NAME = 'seen_by');
+SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE kitchen_alerts MODIFY seen_by CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NULL'), 'SELECT 1');
 PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;

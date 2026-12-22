@@ -8,10 +8,12 @@ import type { MenuRow } from './menu-merge';
 const pass = z.string().min(8, WEAK_PASSWORD_MSG).max(72).refine(p => new TextEncoder().encode(p).length<=72 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p) && /[^a-zA-Z0-9]/.test(p), WEAK_PASSWORD_MSG);
 const roleSchema = z.enum(['owner','admin','staff','caja','cocina','domiciliario','mesero']);
 const menuSchema = z.object({ id: z.string().regex(/^[a-zA-Z0-9_-]+$/).max(100), category_id: z.string().refine(id => MENU.some(c => c.id === id)), name: z.string().trim().min(1).max(80), price: z.number().int().min(0).max(2000000), price_large: z.number().int().min(0).max(2000000).nullable(), cost: z.number().int().min(0).max(2000000).nullable(), cost_large: z.number().int().min(0).max(2000000).nullable(), description: z.string().max(400).nullable(), tag: z.string().max(30).nullable(), serves: z.string().max(30).nullable(), img: z.string().max(2000000).nullable().refine(v => !v || /^https:\/\//.test(v) || /^\/assets\/[a-zA-Z0-9_./-]+$/.test(v) || /^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(v)), visible: z.boolean(), sold_out: z.boolean(), deleted: z.boolean(), is_custom: z.boolean(), sort: z.number().int() });
-type Member = { id: string; email: string; role: TeamRole; lastSignIn: string | null; password_hash: string | null; session_version: number };
+type Member = { id: string; email: string; display_name: string | null; role: TeamRole; lastSignIn: string | null; password_hash: string | null; session_version: number };
 const COOKIE = 'hw_session';
 const publicFields = 'id,category_id,name,price,price_large,description,tag,serves,img,visible,sold_out,deleted,is_custom,sort';
 const fields = `${publicFields},cost,cost_large`;
+/** Name shown in the panel, tickets and the till so everyone knows who is who. */
+const personName = z.string().trim().min(2, 'Escribe el nombre (mínimo 2 letras)').max(60, 'El nombre es muy largo');
 const memberSql = 'SELECT a.*, r.role, a.last_sign_in AS lastSignIn FROM accounts a JOIN user_roles r ON r.user_id=a.id';
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const normalize = (r: MenuRow) => ({ ...r, price: Number(r.price), price_large: num(r.price_large), cost: num(r.cost), cost_large: num(r.cost_large), visible: !!r.visible, sold_out: !!r.sold_out, deleted: !!r.deleted, is_custom: !!r.is_custom });
@@ -29,7 +31,7 @@ const safeErrors = createMiddleware().server(async ({ next }) => {
 
 export const access = createServerFn({ method: 'POST' })
  .middleware([safeErrors])
- .inputValidator((input: unknown) => z.object({ action: z.enum(['me','login','logout','forgot','reset','changePassword','publicMenu','adminMenu','saveMenu','deleteMenu','stock','team','createMember','setMemberPassword','setMemberRole','deleteMember','getQrLogo','setQrLogo']), payload: z.unknown().optional() }).parse(input))
+ .inputValidator((input: unknown) => z.object({ action: z.enum(['me','login','logout','forgot','reset','changePassword','publicMenu','adminMenu','saveMenu','deleteMenu','stock','team','createMember','setMemberPassword','setMemberRole','setMemberName','setMyName','deleteMember','getQrLogo','setQrLogo']), payload: z.unknown().optional() }).parse(input))
  .handler(async ({ data }) => {
   const { database, rows } = await import('./db.server');
   const { createHash, randomBytes, randomUUID } = await import('node:crypto');
@@ -53,7 +55,7 @@ export const access = createServerFn({ method: 'POST' })
     await conn.execute('UPDATE accounts SET session_version=session_version+1 WHERE id=?',[id]);
     await conn.execute('DELETE FROM sessions WHERE user_id=?',[id]);
   };
-  if (data.action === 'me') return { user: actor ? { id: actor.id, email: actor.email } : null, role: actor?.role ?? null };
+  if (data.action === 'me') return { user: actor ? { id: actor.id, email: actor.email, name: actor.display_name ?? '' } : null, role: actor?.role ?? null };
   if (data.action === 'publicMenu' || data.action === 'adminMenu') {
     if (data.action === 'adminMenu' && !actor) throw new Error('Inicia sesión');
     // Include hidden overrides so bundled base dishes cannot reappear as visible; costs stay admin-only.
@@ -112,6 +114,11 @@ export const access = createServerFn({ method: 'POST' })
     } catch(e) {await conn.rollback(); throw e;} finally {conn.release();}
   }
   if (!actor) throw new Error('Inicia sesión');
+  if (data.action === 'setMyName') {
+    const d = z.object({name:personName}).parse(p);
+    await db.execute('UPDATE accounts SET display_name=? WHERE id=?',[d.name,actor.id]);
+    return {ok:true};
+  }
   if (data.action === 'changePassword') {
     const d = z.object({current:z.string().max(72),password:pass}).parse(p);
     if (!actor.password_hash || !await bcrypt.compare(d.current,actor.password_hash)) throw new Error('La contraseña actual no es correcta');
@@ -150,19 +157,20 @@ export const access = createServerFn({ method: 'POST' })
     const [fresh] = await rows<Member>(conn, `${memberSql} WHERE a.id=?`, [actor.id]);
     if (!fresh || fresh.role!==actor.role || fresh.session_version!==actor.session_version) throw new Error('La sesión cambió. Inicia sesión de nuevo.');
     const members=await rows<Member>(conn,memberSql);
-    const safe=members.map(m=>({id:m.id,email:m.email,role:m.role,lastSignIn:m.lastSignIn}));
+    const safe=members.map(m=>({id:m.id,email:m.email,name:m.display_name ?? '',role:m.role,lastSignIn:m.lastSignIn}));
     if(data.action==='team') {await conn.commit(); return {total:countedAccounts(safe),members:visibleMembers(actor.role,safe),assignable:assignableRoles(actor.role,safe)};}
     if(data.action==='createMember') {
-      const d=z.object({email:z.string().trim().toLowerCase().email().max(255),password:pass,role:roleSchema}).parse(p);
+      const d=z.object({name:personName,email:z.string().trim().toLowerCase().email().max(255),password:pass,role:roleSchema}).parse(p);
       if(countedAccounts(safe)>=MAX_ACCOUNTS) throw new Error('Ya se usaron las 4 cuentas disponibles');
       if(!assignableRoles(actor.role,safe).includes(d.role)) throw new Error('No puedes asignar ese rol');
       const id=randomUUID();
-      await conn.execute('INSERT INTO accounts(id,email,password_hash) VALUES (?,?,?)',[id,d.email,await bcrypt.hash(d.password,12)]);
+      await conn.execute('INSERT INTO accounts(id,email,display_name,password_hash) VALUES (?,?,?,?)',[id,d.email,d.name,await bcrypt.hash(d.password,12)]);
       await conn.execute('INSERT INTO user_roles VALUES (?,?)',[id,d.role]);
     } else {
-      const d=z.object({id:z.string().uuid(),password:pass.optional(),role:roleSchema.optional()}).parse(p);
+      const d=z.object({id:z.string().uuid(),password:pass.optional(),role:roleSchema.optional(),name:personName.optional()}).parse(p);
       const target=members.find(m=>m.id===d.id);
       if(!target || d.id===actor.id || !canManage(actor.role,target.role)) throw new Error('No puedes modificar esta cuenta');
+      if(data.action==='setMemberName') await conn.execute('UPDATE accounts SET display_name=? WHERE id=?',[personName.parse(d.name),d.id]);
       if(data.action==='deleteMember') await conn.execute('DELETE FROM accounts WHERE id=?',[d.id]);
       if(data.action==='setMemberPassword') {const password=pass.parse(d.password);await conn.execute('UPDATE accounts SET password_hash=? WHERE id=?',[await bcrypt.hash(password,12),d.id]);await invalidate(conn,d.id);await conn.execute('DELETE FROM password_resets WHERE user_id=?',[d.id]);}
       if(data.action==='setMemberRole') {const role=roleSchema.parse(d.role);if(!assignableRoles(actor.role,safe).includes(role))throw new Error('No puedes asignar ese rol');await conn.execute('UPDATE user_roles SET role=? WHERE user_id=?',[role,d.id]);await invalidate(conn,d.id);}

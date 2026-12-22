@@ -227,7 +227,7 @@ function OrderDetail({ order, close, update, busy }: { order: DashboardOrder; cl
   );
 }
 
-export function DashboardPanel({ items, onEditItem }: { items: AdminItem[]; onEditItem: ((itemId: string) => void) | undefined }) {
+export function DashboardPanel({ items, onEditItem, todayOnly = false }: { items: AdminItem[]; onEditItem: ((itemId: string) => void) | undefined; todayOnly?: boolean | undefined }) {
   const qc = useQueryClient();
   const fetchOrders = useServerFn(getDashboardOrders);
   const changeStatus = useServerFn(setOrderStatus);
@@ -271,9 +271,9 @@ export function DashboardPanel({ items, onEditItem }: { items: AdminItem[]; onEd
 
       <div className="dash-periods" role="group" aria-label="Período de estadísticas">
         <CalendarDays size={17} />
-        {PERIODS.map((p) => <button key={p.id} className={period === p.id ? "on" : ""} onClick={() => setPeriod(p.id)}>{p.label}</button>)}
+        {(todayOnly ? PERIODS.filter((p) => p.id === "today") : PERIODS).map((p) => <button key={p.id} className={period === p.id ? "on" : ""} onClick={() => setPeriod(p.id)}>{p.label}</button>)}
       </div>
-      {period === "custom" && <div className="dash-custom-dates">
+      {period === "custom" && !todayOnly && <div className="dash-custom-dates">
         <label>Desde<input type="date" className="adm-field" value={customFrom} max={customTo} onChange={(e) => setCustomFrom(e.target.value)} /></label>
         <label>Hasta<input type="date" className="adm-field" value={customTo} min={customFrom} max={today} onChange={(e) => setCustomTo(e.target.value)} /></label>
       </div>}

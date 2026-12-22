@@ -23,7 +23,7 @@ function asOrder(tab: PosTab, subtotal: number): PosOrder {
     customerName: `Mesa ${tab.table}`, phone: "", delivery: "mesa", table: tab.table, address: "", payment: "Efectivo", cashWith: "", notes: "",
     subtotal, tip: 0, tipPercent: null, tipBy: "none", kitchen: "none", kitchenSentAt: null, kitchenStartedAt: null, kitchenDoneAt: null,
     courierId: null, courier: "", dispatchedAt: null, deliveredAt: null, receipt: null, items: [],
-    tabId: tab.id, round: null, source: "mesero", waiterId: tab.waiterId, waiter: tab.waiter, servedAt: null, comandaPrinted: true,
+    tabId: tab.id, round: null, source: "mesero", waiterId: tab.waiterId, waiter: tab.waiter, servedAt: null, comandaPrinted: true, collected: null,
   };
 }
 const unpaidItems = (tab: PosTab) => {

@@ -41,6 +41,12 @@
 - Conector probado con impresoras de red simuladas: 7 tickets correctos (2 comandas en la impresora de cocina; comprobantes, despacho, liquidación y cierre en la de caja), con corte y apertura de cajón. Rechaza sitios no autorizados.
 - Pendiente de probar en el sitio real: el `.exe` en un Windows con la impresora térmica del cliente.
 
+## v4.2 · Comprobado
+- 88 pruebas automáticas (+ propinas del cierre, firma y ajuste del ticket al papel, permisos de la cajera). TypeScript y compilación sin errores.
+- `update.sql` ejecutado dos veces sobre una base como la de producción que ya tenía cuentas de mesero (antes fallaba) y sobre una v3.2; `schema.sql` e `import.sql` en bases nuevas. Collations: `display_name` y `kitchen_alerts.created_by/seen_by` como `accounts.id`; el resto como sus tablas.
+- Navegador (Chromium y WebKit/iPhone, 320-390 px y escritorio, sin desborde en ninguna pestaña de ningún rol): carrito vacío y Landing tras enviar; nombres en Equipo y Mi cuenta; cajera solo «Hoy» y sin QR; Cobrar → Entregado del domiciliario (con y sin comprobante); prellenado del medio en caja; ventana de liquidación e impresión; alerta de cocina en caja y mesero, «Marcar agotado»; mesas 7 + 8 unidas; carta con fotos, detalles y aviso al agregar; vista clásica; cierre con bitácora y propinas, ticket con firma que cabe en 80 mm.
+- Pendiente: probar en la impresora térmica real del cliente.
+
 ## v4 · Fase 2 · Mesero · Comprobado
 - 84 pruebas automáticas (69 anteriores + zonas de mesas, estado del mapa, rondas, saldo, partes iguales, cobro por platos, rol mesero, QR con `?mesa=`, tickets de comanda, precuenta y comprobante por partes, logo solo en el comprobante e identificadores sin https). TypeScript y compilación sin errores.
 - `update.sql` ejecutado dos veces sobre una base que imita producción (MariaDB 11.4 con collations mezcladas: cuentas en uca1400, pedidos y caja en unicode_ci) y sobre una instalación nueva. `table_tabs.waiter_id` y `orders.waiter_id` quedan con la collation de `accounts.id`.

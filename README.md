@@ -19,6 +19,19 @@ Suscripción y Pagos funcionan igual que en Cuadrados. **`database/import.sql` c
 ### Fotos
 Solo hay 4 fotos reales (bowl con queso, ejecutivo con crocante, bowl con carne y fachada). Los platos sin foto usan ilustraciones de la marca por categoría. Sube las fotos reales desde **Editar menú → Editar → Subir foto**.
 
+## Novedades v4.2
+- **Nombres**: cada cuenta tiene nombre (obligatorio al crearla; se edita en Equipo y en «Mi cuenta», antes «Mi contraseña»). Aparece en caja, comprobantes, cocina y mesas.
+- **Cajera**: en el Dashboard solo ve «Hoy» (también lo exige el servidor) y ya no ve «Menú Digital QR».
+- **Liquidar domiciliario**: ventana con cada domicilio, su medio de pago, totales por medio y el efectivo a recibir; al confirmar se imprime la liquidación.
+- **Cierre de caja**: el aviso «sin liquidar en domiciliarios» abre la bitácora de origen; detalle de propinas (web / caja / por comprobante); el comprobante de cierre lleva las propinas, las observaciones y «Firma cajera».
+- **Impresión desde el navegador**: la letra se ajusta al ancho del papel (antes los montos de la derecha se cortaban).
+- **Domiciliario**: si hay que cobrar, el botón dice «Cobrar $X» y pide confirmar el pago; después aparece «Entregado» (rojo). Si el pedido aún no tiene comprobante, guarda cómo pagó y caja factura con ese medio. Botones del mismo tamaño; Mapa, Llamar y WhatsApp en una fila.
+- **Cocina**: botón «Ingrediente faltante». Caja recibe la alerta con sonido («Visto» o «Marcar agotado») y el mesero un aviso corto.
+- **Mesero**: carta con fotos y «Detalles» (solo lectura), aviso «Pedido agregado» con sonido, **unir mesas libres** al abrir o después (ej. «Mesa 7 + 8»).
+- **Vista tarjetas / clásica**: funciona en Mesero (mapa y carta), Caja, Entregas y Cocina.
+- **iPhone**: sin zoom automático al escribir (los campos usan 16 px y Safari no amplía); pellizcar para ampliar sigue funcionando.
+- Base de datos (`update.sql`): `accounts.display_name`, cobro del domiciliario en `orders`, `table_tabs.extra_tables` y tabla `kitchen_alerts`, con collations declaradas. Se corrigió un paso antiguo que hacía fallar `update.sql` al ejecutarlo de nuevo con cuentas de mesero.
+
 ## Novedades v4.1
 - Equipo: el rol «Cocina / Caja» ya no se ofrece al crear cuentas (las cuentas que ya lo tienen siguen funcionando). Orden de roles: Administrador, Caja, Cocina, Mesero, Domiciliario.
 - Pedido por WhatsApp: se quitó la línea «Sede: …» del mensaje (restaurante de una sola sede).
@@ -95,14 +108,14 @@ Todo se activa por restaurante en **Super Admin → Módulos contratados**. Sin 
 - **Planes nuevos:** Digital Esencial $1.150.000/año · Pro Autogestionable $1.500.000/año + $90.000/mes · Multi-Sedes $2.150.000/año + $650.000 y $90.000/mes por sede adicional. Pro y Multi incluyen la landing principal.
 - Las imágenes hiperrealistas de categorías, platos y el paso 01 se agregan cuando estén generadas (prompts en el documento compartido).
 
-## Actualizar el VPS a v4.1 (sin tocar nginx ni otros sitios)
+## Actualizar el VPS a v4.2 (sin tocar nginx ni otros sitios)
 La app sigue en el puerto 3005 con la plantilla `node-3005`. No cambies nginx ni uses `fuser`.
 Sube el ZIP a `/root/` y ejecuta los pasos por consola. Cada comprobación se detiene si algo no quedó bien: no sigas si una falla.
 
 ```bash
 # 1) Descomprimir en una carpeta temporal y comprobar que es la versión nueva
 rm -rf /root/happywok-new && mkdir -p /root/happywok-new
-unzip -q -o /root/happy-wok-hestia_v4.1.zip -d /root/happywok-new
+unzip -q -o /root/happy-wok-hestia_v4.2.zip -d /root/happywok-new
 ls /root/happywok-new/happy-wok/src/lib/mesas.ts          # si no existe, el ZIP no es el correcto
 
 # 2) Copiar sobre la app y comprobar la copia
@@ -111,9 +124,10 @@ cp -a /root/happywok-new/happy-wok/. .
 grep -c "mesero" src/lib/team-rules.ts                     # debe ser mayor que 0
 
 # 3) Respaldo, base de datos, dependencias, pruebas y compilación
-mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v4.1.sql
+mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v4.2.sql
 mariadb xatrix_happytrix_db < database/update.sql
 mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM user_roles LIKE 'role'"   # debe incluir 'mesero'
+mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM accounts LIKE 'display_name'; SHOW TABLES LIKE 'kitchen_alerts'"   # deben aparecer los dos
 npm install --legacy-peer-deps
 npm run test
 npm run build

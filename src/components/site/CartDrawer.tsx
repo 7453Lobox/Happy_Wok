@@ -22,7 +22,7 @@ const SUGGEST_CATS = /^(bebidas|postres?)$/;
 const SUGGEST_DELAY = 3000;
 
 export function CartDrawer() {
-  const { lines, total, count, setQty, remove, open, setOpen, add } = useCart();
+  const { lines, total, count, setQty, remove, open, setOpen, add, clear } = useCart();
   // Same menu the visitor sees (admin photos, hidden and sold-out dishes), used for thumbnails and suggestions.
   const { data: menuData } = useQuery(menuRowsQuery);
   const menu = useMemo(() => publicMenu(BASE_MENU, menuData?.rows ?? [], menuData?.stock), [menuData]);
@@ -47,6 +47,15 @@ export function CartDrawer() {
   const [step, setStep] = useState<"cart" | "data">("cart");
   const [f, setF] = useState<Form>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
+
+  // Back from WhatsApp: if the browser restores the old page from its cache, reload the landing instead.
+  useEffect(() => {
+    const back = (e: PageTransitionEvent) => {
+      try { if (e.persisted && sessionStorage.getItem("hw-sent")) { sessionStorage.removeItem("hw-sent"); window.location.replace("/"); } } catch { /* ignore */ }
+    };
+    addEventListener("pageshow", back);
+    return () => removeEventListener("pageshow", back);
+  }, []);
 
   useEffect(() => {
     try { const s = localStorage.getItem("hw-client"); if (s) setF((p) => ({ ...p, ...JSON.parse(s) })); } catch { /* ignore */ }
@@ -113,7 +122,11 @@ export function CartDrawer() {
       const msg = buildMessage(lines, c, `${sede.name} - ${sede.region}`, new Date(), { code: saved.code, tip: saved.tip ?? tipAmount, tipPercent });
       try { localStorage.setItem("hw-client", JSON.stringify({ name: c.name, phone: c.phone, address: c.address })); } catch { /* ignore */ }
       playOrderSuccessSound();
-      // Same-tab handoff avoids popup blocking and preserves the cart when returning.
+      // Order sent: empty the cart and leave the landing page behind, so coming back from WhatsApp starts fresh.
+      clear(); setOpen(false); setStep("cart"); token.current = "";
+      try { localStorage.setItem("hw-cart-v1", "[]"); sessionStorage.setItem("hw-sent", "1"); } catch { /* ignore */ }
+      window.history.replaceState(null, "", "/");
+      // Same-tab handoff avoids popup blocking.
       window.location.assign(`https://api.whatsapp.com/send?phone=${sede.whatsapp}&text=${encodeURIComponent(msg)}`);
     } catch {
       toast.error("No pudimos registrar el pedido. Revisa tu conexión e inténtalo de nuevo.");

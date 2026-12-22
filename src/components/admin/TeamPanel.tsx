@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { KeyRound, ShieldCheck, Trash2, UserPlus } from "lucide-react";
-import { createMember, deleteMember, listTeam, setMemberPassword, setMemberRole } from "@/lib/team.functions";
+import { KeyRound, Pencil, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { createMember, deleteMember, listTeam, setMemberName, setMemberPassword, setMemberRole } from "@/lib/team.functions";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { MAX_ACCOUNTS, PASSWORD_HINT, ROLE_LABEL, canManage, type TeamRole } from "@/lib/team-rules";
 import { PasswordField } from "./PasswordField";
@@ -21,9 +21,12 @@ const DESC: Record<TeamRole, string> = {
 
 export function TeamPanel({ me }: { me: TeamRole }) {
   const qc = useQueryClient();
-  const list = useServerFn(listTeam), create = useServerFn(createMember), setPw = useServerFn(setMemberPassword), setRole = useServerFn(setMemberRole), del = useServerFn(deleteMember);
+  const list = useServerFn(listTeam), create = useServerFn(createMember), setPw = useServerFn(setMemberPassword), setRole = useServerFn(setMemberRole), del = useServerFn(deleteMember), setName = useServerFn(setMemberName);
   const q = useQuery({ queryKey: ["team"], queryFn: () => list() });
+  const [name, setNewName] = useState("");
   const [email, setEmail] = useState("");
+  const [nameFor, setNameFor] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
   const [pw, setPwd] = useState("");
   const [role, setR] = useState<TeamRole>("caja");
   const [pwFor, setPwFor] = useState<string | null>(null);
@@ -33,12 +36,13 @@ export function TeamPanel({ me }: { me: TeamRole }) {
   const err = (e: unknown) => toast.error(e instanceof Error ? e.message : "No se pudo completar");
 
   const add = useMutation({
-    mutationFn: () => create({ data: { email, password: pw, role: role as Exclude<TeamRole, "superadmin"> } }),
-    onSuccess: () => { toast.success(`Cuenta creada para ${email}. Entrégale su contraseña temporal.`); setEmail(""); setPwd(""); refresh(); },
+    mutationFn: () => create({ data: { name, email, password: pw, role: role as Exclude<TeamRole, "superadmin"> } }),
+    onSuccess: () => { toast.success(`Cuenta creada para ${name}. Entrégale su contraseña temporal.`); setNewName(""); setEmail(""); setPwd(""); refresh(); },
     onError: err,
   });
   const pwM = useMutation({ mutationFn: (id: string) => setPw({ data: { id, password: newPw } }), onSuccess: () => { toast.success("Contraseña asignada"); setPwFor(null); setNewPw(""); }, onError: err });
   const roleM = useMutation({ mutationFn: (v: { id: string; role: TeamRole }) => setRole({ data: { id: v.id, role: v.role as Exclude<TeamRole, "superadmin"> } }), onSuccess: () => { toast.success("Rol actualizado"); refresh(); }, onError: err });
+  const nameM = useMutation({ mutationFn: (id: string) => setName({ data: { id, name: editName } }), onSuccess: () => { toast.success("Nombre actualizado"); setNameFor(null); refresh(); }, onError: err });
   const delM = useMutation({ mutationFn: (id: string) => del({ data: { id } }), onSuccess: () => { toast.success("Acceso eliminado"); refresh(); }, onError: err });
 
   const total = q.data?.total ?? 0;
@@ -61,7 +65,8 @@ export function TeamPanel({ me }: { me: TeamRole }) {
                 <div className="flex flex-wrap items-center gap-3">
                   <ShieldCheck size={18} className="text-[var(--amber)]" />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold">{m.email}</p>
+                    <p className="truncate font-semibold">{m.name || <span className="text-destructive">Sin nombre</span>}</p>
+                    <p className="truncate text-xs text-muted-foreground">{m.email}</p>
                     <p className="text-xs text-muted-foreground">{ROLE_LABEL[m.role]} · {DESC[m.role]}</p>
                   </div>
                   {can && roles.length > 1 && (
@@ -69,10 +74,17 @@ export function TeamPanel({ me }: { me: TeamRole }) {
                       {[m.role, ...roles.filter((x) => x !== m.role)].map((x) => <option key={x} value={x}>{ROLE_LABEL[x]}</option>)}
                     </select>
                   )}
+                  {can && <button className="btn-ghost" onClick={() => { setNameFor(nameFor === m.id ? null : m.id); setEditName(m.name); }}><Pencil size={15} /> Nombre</button>}
                   {can && <button className="btn-ghost" onClick={() => { setPwFor(pwFor === m.id ? null : m.id); setNewPw(""); }}><KeyRound size={15} /> Nueva contraseña</button>}
-                  {can && <button className="grid h-9 w-9 place-items-center rounded-lg bg-destructive text-foreground" aria-label={`Eliminar acceso de ${m.email}`} onClick={() => setToDelete({ id: m.id, email: m.email })}><Trash2 size={15} /></button>}
+                  {can && <button className="grid h-9 w-9 place-items-center rounded-lg bg-destructive text-foreground" aria-label={`Eliminar acceso de ${m.email}`} onClick={() => setToDelete({ id: m.id, email: m.name || m.email })}><Trash2 size={15} /></button>}
                   {!can && m.role === "owner" && <span className="text-xs text-muted-foreground">Cuenta protegida</span>}
                 </div>
+                {nameFor === m.id && (
+                  <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); nameM.mutate(m.id); }}>
+                    <input className="adm-field min-w-[200px] flex-1" placeholder="Nombre y apellido" aria-label="Nombre" maxLength={60} value={editName} onChange={(e) => setEditName(e.target.value)} autoFocus />
+                    <button className="btn-fire" disabled={nameM.isPending || editName.trim().length < 2}>Guardar</button>
+                  </form>
+                )}
                 {pwFor === m.id && (
                   <div className="flex flex-wrap gap-2">
                     <div className="flex-1 min-w-[200px]"><PasswordField value={newPw} onChange={setNewPw} placeholder="Contraseña temporal (mín. 8)" /></div>
@@ -87,10 +99,11 @@ export function TeamPanel({ me }: { me: TeamRole }) {
       )}
 
       {roles.length > 0 && (
-        <form className="space-y-3 rounded-xl border p-4" onSubmit={(e) => { e.preventDefault(); if (pw.length < 8) { toast.error("La contraseña temporal debe tener al menos 8 caracteres"); return; } add.mutate(); }}>
+        <form className="space-y-3 rounded-xl border p-4" onSubmit={(e) => { e.preventDefault(); if (name.trim().length < 2) { toast.error("Escribe el nombre del empleado"); return; } if (pw.length < 8) { toast.error("La contraseña temporal debe tener al menos 8 caracteres"); return; } add.mutate(); }}>
           <h3 className="flex items-center gap-2 text-base"><UserPlus size={17} /> Crear acceso</h3>
           {full ? <p className="text-sm text-muted-foreground">Ya se usaron las {MAX_ACCOUNTS} cuentas. Elimina una para crear otra.</p> : <>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <input className="adm-field" placeholder="Nombre y apellido" aria-label="Nombre del empleado" maxLength={60} value={name} onChange={(e) => setNewName(e.target.value)} />
               <input className="adm-field" type="email" placeholder="Correo del empleado" aria-label="Correo del empleado" value={email} onChange={(e) => setEmail(e.target.value)} />
               <PasswordField value={pw} onChange={setPwd} placeholder="Contraseña temporal" />
               <select className="adm-field" aria-label="Rol" value={role} onChange={(e) => setR(e.target.value as TeamRole)}>
@@ -102,7 +115,7 @@ export function TeamPanel({ me }: { me: TeamRole }) {
           </>}
         </form>
       )}
-      <ConfirmDialog open={!!toDelete} title="¿Eliminar este acceso?" text={toDelete ? `La cuenta ${toDelete.email} ya no podrá entrar al panel de Happy Wok.` : ""}
+      <ConfirmDialog open={!!toDelete} title="¿Eliminar este acceso?" text={toDelete ? `La cuenta de ${toDelete.email} ya no podrá entrar al panel de Happy Wok.` : ""}
         onCancel={() => setToDelete(null)} onConfirm={() => { if (toDelete) delM.mutate(toDelete.id); setToDelete(null); }} />
     </section>
   );

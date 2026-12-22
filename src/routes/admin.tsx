@@ -7,7 +7,7 @@ import logo from "@/assets/logo.png";
 import { appClient, adminMenu, saveMenu, deleteMenu, setStock } from "@/lib/app-client";
 import { useServerFn } from "@tanstack/react-start";
 import { getMyRole } from "@/lib/team.functions";
-import { canDeliver, canEditMenu, canSeeDashboard, canSeeTeam, canSetStock, canUseCaja, canUseKitchen, canWait, ROLE_LABEL, type TeamRole } from "@/lib/team-rules";
+import { canDeliver, canEditMenu, canSeeAllPeriods, canSeeDashboard, canSeeQr, canSeeTeam, canSetStock, canUseCaja, canUseKitchen, canWait, ROLE_LABEL, type TeamRole } from "@/lib/team-rules";
 import { CajaPanel } from "@/components/admin/pos/CajaPanel";
 import { KitchenPanel } from "@/components/admin/pos/KitchenPanel";
 import { CourierPanel } from "@/components/admin/pos/CourierPanel";
@@ -80,8 +80,8 @@ function Admin() {
     queryKey: ["my-role"],
     queryFn: async () => {
       const { data: u } = await appClient.auth.getUser();
-      const { role } = await fetchRole();
-      return { role: role as TeamRole | null, email: u.user?.email ?? "" };
+      const { role, name } = await fetchRole();
+      return { role: role as TeamRole | null, email: u.user?.email ?? "", name: name ?? "" };
     },
   });
   const [seen, setSeen] = useState<string | null>(null);
@@ -156,10 +156,10 @@ function Admin() {
     ...(mods?.caja && screenOn && canUseKitchen(r) ? [["cocina", "Cocina"]] : []),
     ...(mods?.domicilios && canDeliver(r) ? [["entregas", "Mis entregas"]] : []),
     ...(canSetStock(r) ? [["menu", editor ? "Editar menú" : "Disponibilidad"]] : []),
-    ...(canSeeDashboard(r) ? [["qr", "Menú Digital QR"]] : []),
+    ...(canSeeQr(r) ? [["qr", "Menú Digital QR"]] : []),
     ...(canSeeTeam(r) ? [["team", "Equipo y accesos"]] : []),
     ...(mods?.caja && editor ? [["ajustes", "Ajustes de caja"]] : []),
-    ["me", "Mi contraseña"],
+    ["me", "Mi cuenta"],
     ...(editor ? [["sub", "Suscripción"], ["pay", "Pagos"]] : []),
     ...(r === "superadmin" ? [["super", "Super Admin"]] : []),
   ] as const) as readonly (readonly [string, string])[];
@@ -196,7 +196,7 @@ function Admin() {
             <h1 className="text-lg text-[var(--amber)]">
               Panel de administración
             </h1>
-            <p className="text-xs text-muted-foreground">{role.data?.email}{r && ` · ${ROLE_LABEL[r]}`}</p>
+            <p className="text-xs text-muted-foreground">{role.data?.name || role.data?.email}{r && ` · ${ROLE_LABEL[r]}`}</p>
           </div>
           <div className="theme-seg" role="group" aria-label="Modo">
             <button className={mode === "tarjetas" ? "on" : ""} onClick={() => setMode("tarjetas")} title="Vista de tarjetas" aria-label="Vista de tarjetas"><LayoutGrid size={15} /></button>
@@ -223,6 +223,7 @@ function Admin() {
       <ConfirmDialog open={!!toRemove} title="¿Eliminar este plato?" text={toRemove ? `"${toRemove.name}" dejará de aparecer en la carta.` : ""}
         onCancel={() => setToRemove(null)} onConfirm={() => { if (toRemove) del.mutate(toRemove); setToRemove(null); }} />
       <main className="mx-auto max-w-6xl px-4 py-6">
+        {r && role.data && !role.data.name && tab !== "me" && <button className="mb-3 w-full rounded-xl border border-[var(--amber)] bg-[var(--card2)] px-4 py-2 text-left text-sm" onClick={() => setTab("me")}>Escribe tu nombre en <b>Mi cuenta</b> para que el equipo sepa quién eres.</button>}
         {tab !== "dashboard" && <h2 className="mb-2 text-xl text-[var(--amber)] sm:hidden">{tabs.find(([k]) => k === tab)?.[1]}</h2>}
         <div className="adm-tabs hidden flex-wrap gap-1 sm:flex">
           {tabs.map(([k, label]) => (
@@ -232,17 +233,17 @@ function Admin() {
           ))}
         </div>
         {tab === "caja" && r && mods?.caja && canUseCaja(r) && <CajaPanel role={r} />}
-        {tab === "mesas" && r && mods?.caja && mods?.mesero && canWait(r) && <MeseroPanel role={r} me="" />}
+        {tab === "mesas" && r && mods?.caja && mods?.mesero && canWait(r) && <MeseroPanel role={r} me="" view={mode} />}
         {tab === "cocina" && r && screenOn && canUseKitchen(r) && <KitchenPanel />}
         {tab === "entregas" && r && mods?.domicilios && canDeliver(r) && <CourierPanel />}
         {tab === "ajustes" && editor && mods?.caja && <PosSettingsPanel />}
-        {tab === "dashboard" && canSeeDashboard(r) && <DashboardPanel items={items} onEditItem={editor ? (id) => { const item = items.find((i) => i.id === id.replace(/@grande$/, "")); if (item) setEditing(item); } : undefined} />}
+        {tab === "dashboard" && canSeeDashboard(r) && <DashboardPanel items={items} todayOnly={!canSeeAllPeriods(r)} onEditItem={editor ? (id) => { const item = items.find((i) => i.id === id.replace(/@grande$/, "")); if (item) setEditing(item); } : undefined} />}
         {tab === "sub" && editor && <SubscriptionPanel onRenew={() => setTab("pay")} />}
         {tab === "pay" && editor && <PaymentsPanel />}
         {tab === "super" && r === "superadmin" && <SuperAdminPanel />}
         {tab === "team" && r && <TeamPanel me={r} />}
-        {tab === "qr" && canSeeDashboard(r) && <QrPanel />}
-        {tab === "me" && <MyPassword email={role.data?.email ?? ""} />}
+        {tab === "qr" && canSeeQr(r) && <QrPanel />}
+        {tab === "me" && <MyPassword email={role.data?.email ?? ""} name={role.data?.name ?? ""} />}
         {tab === "menu" && canSetStock(r) && <section className={"border bg-card p-4 rounded-b-2xl rounded-tr-2xl"}>
           <div className="max-sm:sticky max-sm:z-20 max-sm:-mx-4 max-sm:px-4 max-sm:pt-2 max-sm:pb-1 max-sm:bg-background max-sm:shadow-[0_8px_12px_-8px_oklch(0_0_0/0.5)]" style={{ top: "var(--admh, 0px)" }}>
           <div className="flex flex-wrap gap-3">

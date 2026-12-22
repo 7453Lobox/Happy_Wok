@@ -54,3 +54,14 @@ describe("team access", () => {
     expect(countedAccounts([{ role: "owner" }, { role: "mesero" }, { role: "mesero" }, { role: "caja" }])).toBe(2);
   });
 });
+
+describe("v4.2 · cashier sees only today and no QR menu", () => {
+  it("only admins see other periods and the QR tab", async () => {
+    const { canSeeAllPeriods, canSeeQr, canSeeDashboard } = await import("@/lib/team-rules");
+    expect(canSeeDashboard("caja")).toBe(true);
+    expect(canSeeAllPeriods("caja")).toBe(false);
+    expect(canSeeQr("caja")).toBe(false);
+    expect(canSeeAllPeriods("staff")).toBe(false);
+    for (const r of ["superadmin", "owner", "admin"] as const) { expect(canSeeAllPeriods(r)).toBe(true); expect(canSeeQr(r)).toBe(true); }
+  });
+});

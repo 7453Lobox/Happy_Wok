@@ -25,7 +25,7 @@ export async function requireActor(check: (r: TeamRole) => boolean): Promise<Act
   const incoming = getRequest().headers.get('origin');
   if (!origin || (incoming && incoming !== origin && incoming !== new URL(getRequest().url).origin)) fail('Solicitud no permitida');
   const hash = createHash('sha256').update(getCookie('hw_session') ?? '').digest('hex');
-  const [actor] = await rows<Actor>(database(), `SELECT a.id,a.email,r.role FROM accounts a
+  const [actor] = await rows<Actor>(database(), `SELECT a.id,${nameSql('a')} AS email,r.role FROM accounts a
     JOIN user_roles r ON r.user_id=a.id JOIN sessions s ON s.user_id=a.id
     WHERE s.token_hash=? AND s.expires_at>UTC_TIMESTAMP() AND s.version=a.session_version`, [hash]);
   if (!actor) fail('Inicia sesión de nuevo');
@@ -98,16 +98,22 @@ export type PosOrder = {
   receipt: PosReceipt | null; items: PosItem[];
   /** Mesero: table account this order belongs to, its round number and who sent it. */
   tabId: string | null; round: number | null; source: 'web' | 'mesero'; waiterId: string | null; waiter: string; servedAt: string | null; comandaPrinted: boolean;
+  /** The rider confirmed the customer paid (method and amount), before marking it delivered. */
+  collected: { at: string; method: PayMethod; amount: number } | null;
 };
 
 export const iso = (v: string | Date | null | undefined) => (v == null ? null : v instanceof Date ? v.toISOString() : new Date(v.includes('T') ? v : `${v.replace(' ', 'T')}Z`).toISOString());
 const list = (v: unknown): string[] => { try { const p = typeof v === 'string' ? JSON.parse(v) : v; return Array.isArray(p) ? p.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
+/** The account's name if it has one; otherwise the part of the email before @. */
 export const shortName = (email: string | null | undefined) => (email ? email.split('@')[0]! : '');
+/** SQL for an account's display name (alias of the accounts table): its name, or its email. */
+export const nameSql = (a: string) => `COALESCE(NULLIF(${a}.display_name,''),${a}.email)`;
 
 type OrderRow = Record<string, unknown> & { id: string; receipt_id: string | null };
 const ORDER_FIELDS = `o.id,o.code,o.created_at,o.wa_received_at,o.status,o.cancel_reason,o.customer_name,o.customer_phone,o.delivery,o.table_number,o.address,o.payment,o.cash_with,o.notes,o.total,o.tip,o.tip_percent,o.tip_by,
-  o.kitchen,o.kitchen_sent_at,o.kitchen_started_at,o.kitchen_done_at,o.courier_id,c.email AS courier_email,o.dispatched_at,o.delivered_at,o.receipt_id,
-  o.tab_id,o.round_no,o.source,o.waiter_id,w.email AS waiter_email,o.served_at,o.comanda_printed_at`;
+  o.kitchen,o.kitchen_sent_at,o.kitchen_started_at,o.kitchen_done_at,o.courier_id,${nameSql('c')} AS courier_email,o.dispatched_at,o.delivered_at,o.receipt_id,
+  o.tab_id,o.round_no,o.source,o.waiter_id,${nameSql('w')} AS waiter_email,o.served_at,o.comanda_printed_at,
+  o.courier_collected_at,o.courier_collected_method,o.courier_collected_amount`;
 
 export async function loadOrders(conn: Conn, where: string, values: Val[] = [], limit = 300): Promise<PosOrder[]> {
   const orderRows = await q<OrderRow>(conn, `SELECT ${ORDER_FIELDS} FROM orders o LEFT JOIN accounts c ON c.id=o.courier_id LEFT JOIN accounts w ON w.id=o.waiter_id WHERE o.is_demo=0 AND (${where}) ORDER BY o.created_at DESC LIMIT ${Math.min(500, Math.max(1, limit))}`, values);
@@ -116,7 +122,7 @@ export async function loadOrders(conn: Conn, where: string, values: Val[] = [], 
   const marks = ids.map(() => '?').join(',');
   const items = await q<Record<string, unknown>>(conn, `SELECT id,order_id,name,quantity,unit_base_price,line_total,sauces,fries_sauces,note FROM order_items WHERE order_id IN (${marks})`, ids);
   const receiptIds = orderRows.map((o) => o.receipt_id).filter((x): x is string => !!x);
-  const receipts = receiptIds.length ? await q<Record<string, unknown>>(conn, `SELECT r.*,a.email AS cashier_email FROM receipts r LEFT JOIN accounts a ON a.id=r.cashier_id WHERE r.id IN (${receiptIds.map(() => '?').join(',')})`, receiptIds) : [];
+  const receipts = receiptIds.length ? await q<Record<string, unknown>>(conn, `SELECT r.*,${nameSql('a')} AS cashier_email FROM receipts r LEFT JOIN accounts a ON a.id=r.cashier_id WHERE r.id IN (${receiptIds.map(() => '?').join(',')})`, receiptIds) : [];
   const pays = receiptIds.length ? await q<Record<string, unknown>>(conn, `SELECT * FROM receipt_payments WHERE receipt_id IN (${receiptIds.map(() => '?').join(',')})`, receiptIds) : [];
   const byReceipt = new Map<string, PosPayment[]>();
   for (const p of pays) {
@@ -150,6 +156,7 @@ export async function loadOrders(conn: Conn, where: string, values: Val[] = [], 
     items: itemsBy.get(o.id) ?? [],
     tabId: (o['tab_id'] as string | null) ?? null, round: o['round_no'] == null ? null : Number(o['round_no']), source: (o['source'] ?? 'web') as PosOrder['source'],
     waiterId: (o['waiter_id'] as string | null) ?? null, waiter: shortName(o['waiter_email'] as string), servedAt: iso(o['served_at'] as string), comandaPrinted: !!o['comanda_printed_at'],
+    collected: o['courier_collected_at'] ? { at: iso(o['courier_collected_at'] as string)!, method: (o['courier_collected_method'] ?? 'efectivo') as PayMethod, amount: Number(o['courier_collected_amount'] ?? 0) } : null,
   }));
 }
 export async function oneOrder(conn: Conn, id: string, lock = false): Promise<PosOrder> {
@@ -162,23 +169,27 @@ export const activeReceipt = (o: PosOrder) => (o.receipt && !o.receipt.voided ? 
 
 /* ---------------- cash session ---------------- */
 export async function openSession(conn: Conn = database()) {
-  const [s] = await q<Record<string, unknown>>(conn, 'SELECT s.*,a.email AS opened_email FROM cash_sessions s LEFT JOIN accounts a ON a.id=s.opened_by WHERE s.closed_at IS NULL ORDER BY s.opened_at DESC LIMIT 1');
+  const [s] = await q<Record<string, unknown>>(conn, `SELECT s.*,${nameSql('a')} AS opened_email FROM cash_sessions s LEFT JOIN accounts a ON a.id=s.opened_by WHERE s.closed_at IS NULL ORDER BY s.opened_at DESC LIMIT 1`);
   return s ? { id: String(s['id']), openedAt: iso(s['opened_at'] as string)!, openedBy: shortName(s['opened_email'] as string), openingCash: Number(s['opening_cash']) } : null;
 }
 async function sessionSummary(conn: Conn, sessionId: string, opening: number) {
-  const receipts = await q<Record<string, unknown>>(conn, 'SELECT id,total,tip,voided_at FROM receipts WHERE session_id=?', [sessionId]);
+  const receipts = await q<Record<string, unknown>>(conn, `SELECT r.id,r.prefix,r.number,r.total,r.tip,r.voided_at,o.code,o.tip_by,o.customer_name,t.table_number
+    FROM receipts r LEFT JOIN orders o ON o.id=r.order_id LEFT JOIN table_tabs t ON t.id=r.tab_id WHERE r.session_id=? ORDER BY r.created_at`, [sessionId]);
   const ids = receipts.map((r) => String(r['id']));
   const pays = ids.length ? await q<Record<string, unknown>>(conn, `SELECT receipt_id,method,amount,by_courier,settlement_id FROM receipt_payments WHERE receipt_id IN (${ids.map(() => '?').join(',')})`, ids) : [];
   const [st] = await q<{ s: number | null }>(conn, 'SELECT SUM(amount) AS s FROM courier_settlements WHERE session_id=?', [sessionId]);
   return summarizeSession(opening, receipts.map((r) => ({
     total: Number(r['total']), tip: Number(r['tip']), voided: !!r['voided_at'],
+    receipt: `${r['prefix'] ? `${String(r['prefix'])}-` : ''}${String(r['number']).padStart(6, '0')}`,
+    label: r['table_number'] != null ? `Mesa ${String(r['table_number'])}` : `#${String(r['code'] ?? '')} ${String(r['customer_name'] ?? '')}`.trim(),
+    tipBy: r['tip_by'] === 'client' ? 'client' as const : 'cashier' as const,
     payments: pays.filter((p) => p['receipt_id'] === r['id']).map((p) => ({ method: p['method'] as PayMethod, amount: Number(p['amount']), byCourier: !!p['by_courier'], settled: !!p['settlement_id'] })),
   })), Number(st?.s ?? 0));
 }
 
 /* ---------------- couriers ---------------- */
 async function couriers(conn: Conn) {
-  const list = await q<{ id: string; email: string }>(conn, "SELECT a.id,a.email FROM accounts a JOIN user_roles r ON r.user_id=a.id WHERE r.role='domiciliario' ORDER BY a.email");
+  const list = await q<{ id: string; email: string }>(conn, `SELECT a.id,${nameSql('a')} AS email FROM accounts a JOIN user_roles r ON r.user_id=a.id WHERE r.role='domiciliario' ORDER BY 2`);
   const pending = await q<{ courier_id: string; s: number }>(conn, `SELECT p.courier_id,SUM(p.amount) AS s FROM receipt_payments p JOIN receipts r ON r.id=p.receipt_id
     JOIN orders o ON o.receipt_id=r.id WHERE p.by_courier=1 AND p.method='efectivo' AND p.settlement_id IS NULL AND r.voided_at IS NULL AND o.delivered_at IS NOT NULL AND p.courier_id IS NOT NULL GROUP BY p.courier_id`);
   const map = new Map(pending.map((p) => [p.courier_id, Number(p.s)]));
@@ -200,7 +211,7 @@ export async function queue() {
   const orders = await loadOrders(db, `o.code IS NOT NULL AND o.created_at >= UTC_TIMESTAMP() - INTERVAL 36 HOUR`);
   const summary = session ? await sessionSummary(db, session.id, session.openingCash) : null;
   const tabs = modules.mesero ? await (await import('./mesas.server')).activeTabs(db, pos) : [];
-  return { now: new Date().toISOString(), waitMinutes: WAIT_MINUTES, orders, session, summary, couriers: modules.domicilios ? await couriers(db) : [], modules, pos, tabs };
+  return { now: new Date().toISOString(), waitMinutes: WAIT_MINUTES, orders, session, summary, couriers: modules.domicilios ? await couriers(db) : [], modules, pos, tabs, alerts: await openAlerts(db) };
 }
 
 export async function receive(code: string) {
@@ -329,19 +340,49 @@ export async function markDelivered(actor: Actor, id: string, payments: PaymentI
     } else if (!canUseCaja(actor.role)) fail('No tienes permiso para esta acción');
     const r = activeReceipt(o);
     // The rider can record that the customer paid differently (same total).
-    if (payments && r) {
-      if (r.payments.some((p) => p.settled)) fail('Ese efectivo ya se liquidó');
-      const err = paymentError(r.total, payments);
-      if (err) fail(err);
-      await run(c, 'DELETE FROM receipt_payments WHERE receipt_id=?', [r.id]);
-      for (const p of payments) {
-        const byCourier = p.method === 'efectivo';
-        await run(c, 'INSERT INTO receipt_payments(id,receipt_id,method,amount,reference,cash_received,by_courier,courier_id) VALUES (?,?,?,?,?,?,?,?)', [
-          randomUUID(), r.id, p.method, p.amount, (p.reference ?? '').slice(0, 40), null, byCourier ? 1 : 0, byCourier ? o.courierId : null,
-        ]);
-      }
-    }
+    if (payments && r) await replacePayments(c, o, r, payments);
+    if (canDeliver(actor.role) && toCollect(o) > 0 && !o.collected) fail('Primero confirma el cobro con «Cobrar»');
     await run(c, 'UPDATE orders SET delivered_at=COALESCE(delivered_at,UTC_TIMESTAMP(3)), updated_at=UTC_TIMESTAMP(3) WHERE id=?', [id]);
+    return oneOrder(c, id);
+  });
+}
+
+/** What the rider must collect: the cash the till left to them, or the whole order when it has no receipt yet. */
+export const toCollect = (o: PosOrder) => {
+  const r = activeReceipt(o);
+  return r ? r.payments.filter((p) => p.byCourier).reduce((s, p) => s + p.amount, 0) : o.subtotal + o.tip;
+};
+
+async function replacePayments(c: Conn, o: PosOrder, r: PosReceipt, payments: PaymentInput[]) {
+  if (r.payments.some((p) => p.settled)) fail('Ese efectivo ya se liquidó');
+  const err = paymentError(r.total, payments);
+  if (err) fail(err);
+  await run(c, 'DELETE FROM receipt_payments WHERE receipt_id=?', [r.id]);
+  for (const p of payments) {
+    const byCourier = p.method === 'efectivo';
+    await run(c, 'INSERT INTO receipt_payments(id,receipt_id,method,amount,reference,cash_received,by_courier,courier_id) VALUES (?,?,?,?,?,?,?,?)', [
+      randomUUID(), r.id, p.method, p.amount, (p.reference ?? '').slice(0, 40), null, byCourier ? 1 : 0, byCourier ? o.courierId : null,
+    ]);
+  }
+}
+
+/**
+ * The rider confirms they collected the payment ("Cobrar"). With a receipt it may also record a different way of paying;
+ * without one it keeps the method and amount so the till bills it that way.
+ */
+export async function collect(actor: Actor, id: string, method: PayMethod | null, payments: PaymentInput[] | null) {
+  return tx(async (c) => {
+    const o = await oneOrder(c, id, true);
+    if (o.status === 'cancelled') fail('El pedido está cancelado');
+    if (o.courierId !== actor.id) fail('Este domicilio no está asignado a ti');
+    if (o.deliveredAt) fail('El pedido ya fue entregado');
+    const r = activeReceipt(o);
+    if (r && payments) await replacePayments(c, o, r, payments);
+    const after = r ? await oneOrder(c, id) : o;
+    const amount = toCollect(after);
+    const ar = activeReceipt(after);
+    const main = ar ? ([...ar.payments].sort((a, b) => b.amount - a.amount)[0]?.method ?? 'efectivo') : method ?? 'efectivo';
+    await run(c, 'UPDATE orders SET courier_collected_at=UTC_TIMESTAMP(3), courier_collected_method=?, courier_collected_amount=?, updated_at=UTC_TIMESTAMP(3) WHERE id=?', [main, amount, id]);
     return oneOrder(c, id);
   });
 }
@@ -354,20 +395,67 @@ export async function courierMine(actor: Actor) {
   return { now: new Date().toISOString(), orders, pendingCash: Number(p?.s ?? 0) };
 }
 
+/** One delivery in a rider's settlement: how it was paid and the cash the rider must hand in. */
+export type SettleRow = { id: string; code: string; customer: string; deliveredAt: string | null; total: number; cash: number;
+  payments: { method: PayMethod; amount: number; byCourier: boolean }[]; unbilled: boolean; collected: PosOrder['collected'] };
+
+/**
+ * Deliveries a settlement covers: the ones with cash still to hand in, plus every delivery since the rider's last settlement
+ * (paid by card or transfer, shown for the record). Orders the rider charged that the till has not billed yet are flagged.
+ */
+async function settleRows(c: Conn, courierId: string, lock = false): Promise<SettleRow[]> {
+  const [last] = await q<{ at: string | Date | null }>(c, 'SELECT MAX(created_at) AS at FROM courier_settlements WHERE courier_id=?', [courierId]);
+  const since = last?.at ? iso(last.at)!.slice(0, 23).replace('T', ' ') : '2000-01-01 00:00:00';
+  const orders = await loadOrders(c, `o.courier_id=? AND o.status<>'cancelled' AND o.delivered_at IS NOT NULL AND (o.delivered_at > ? OR EXISTS (
+    SELECT 1 FROM receipt_payments p JOIN receipts r ON r.id=p.receipt_id WHERE r.id=o.receipt_id AND r.voided_at IS NULL AND p.by_courier=1 AND p.method='efectivo' AND p.settlement_id IS NULL))`, [courierId, since], 200);
+  if (lock && orders.length) await q(c, `SELECT id FROM orders WHERE id IN (${orders.map(() => '?').join(',')}) FOR UPDATE`, orders.map((o) => o.id));
+  return orders.map((o) => {
+    const r = activeReceipt(o);
+    const payments = r ? r.payments.map((p) => ({ method: p.method, amount: p.amount, byCourier: p.byCourier })) : [];
+    const cash = r ? r.payments.filter((p) => p.byCourier && p.method === 'efectivo' && !p.settled).reduce((s, p) => s + p.amount, 0) : 0;
+    return { id: o.id, code: o.code, customer: o.customerName, deliveredAt: o.deliveredAt, total: r ? r.total : o.subtotal + o.tip, cash, payments, unbilled: !r, collected: o.collected };
+  }).sort((a, b) => String(a.deliveredAt).localeCompare(String(b.deliveredAt)));
+}
+
+export async function settlePreview(courierId: string) {
+  const db = database();
+  const [name] = await q<{ email: string }>(db, `SELECT ${nameSql('a')} AS email FROM accounts a WHERE a.id=?`, [courierId]);
+  const rows = await settleRows(db, courierId);
+  return { courier: shortName(name?.email), rows, cash: rows.reduce((s, r) => s + r.cash, 0) };
+}
+
 export async function settle(actor: Actor, courierId: string) {
   return tx(async (c) => {
     const session = await openSession(c);
     if (!session) fail('Abre la caja antes de liquidar');
+    const rows = await settleRows(c, courierId, true);
+    if (!rows.length) fail('Ese domiciliario no tiene entregas por liquidar');
+    const unbilled = rows.filter((r) => r.unbilled);
+    if (unbilled.length) fail(`Primero factura ${unbilled.map((r) => `#${r.code}`).join(', ')}: el domiciliario ya lo cobró`);
     const pays = await q<{ id: string; amount: number }>(c, `SELECT p.id,p.amount FROM receipt_payments p JOIN receipts r ON r.id=p.receipt_id JOIN orders o ON o.receipt_id=r.id
       WHERE p.courier_id=? AND p.by_courier=1 AND p.method='efectivo' AND p.settlement_id IS NULL AND r.voided_at IS NULL AND o.delivered_at IS NOT NULL FOR UPDATE`, [courierId]);
     const amount = pays.reduce((s, p) => s + Number(p.amount), 0);
-    if (!amount) fail('Ese domiciliario no tiene efectivo pendiente');
     const sid = randomUUID();
     await run(c, 'INSERT INTO courier_settlements(id,courier_id,session_id,amount,created_by,created_at) VALUES (?,?,?,?,?,UTC_TIMESTAMP(3))', [sid, courierId, session!.id, amount, actor.id]);
     for (const p of pays) await run(c, 'UPDATE receipt_payments SET settlement_id=? WHERE id=?', [sid, p.id]);
-    const [name] = await q<{ email: string }>(c, 'SELECT email FROM accounts WHERE id=?', [courierId]);
-    return { amount, deliveries: pays.length, courier: shortName(name?.email), at: new Date().toISOString() };
+    const [name] = await q<{ email: string }>(c, `SELECT ${nameSql('a')} AS email FROM accounts a WHERE a.id=?`, [courierId]);
+    return { amount, deliveries: rows.length, courier: shortName(name?.email), at: new Date().toISOString() };
   });
+}
+
+/** Cash-close log: the rider cash of this session's receipts not handed in yet, delivery by delivery. */
+export async function pendingCourierLog() {
+  const db = database();
+  const s = await openSession(db);
+  if (!s) return { rows: [] };
+  const rows = await q<Record<string, unknown>>(db, `SELECT o.code,o.customer_name,o.delivered_at,r.prefix,r.number,r.created_at,p.amount,${nameSql('a')} AS courier
+    FROM receipt_payments p JOIN receipts r ON r.id=p.receipt_id JOIN orders o ON o.receipt_id=r.id LEFT JOIN accounts a ON a.id=p.courier_id
+    WHERE r.session_id=? AND r.voided_at IS NULL AND p.by_courier=1 AND p.method='efectivo' AND p.settlement_id IS NULL ORDER BY r.created_at`, [s.id]);
+  return { rows: rows.map((r) => ({
+    code: String(r['code'] ?? ''), customer: String(r['customer_name'] ?? ''), courier: r['courier'] ? shortName(String(r['courier'])) : '',
+    receipt: `${r['prefix'] ? `${String(r['prefix'])}-` : ''}${String(r['number']).padStart(6, '0')}`, billedAt: iso(r['created_at'] as string)!,
+    deliveredAt: iso(r['delivered_at'] as string), amount: Number(r['amount']),
+  })) };
 }
 
 export async function startSession(actor: Actor, openingCash: number) {
@@ -387,7 +475,41 @@ export async function closeSession(actor: Actor, counted: number, notes: string)
     if (!s) fail('No hay una caja abierta');
     const summary = await sessionSummary(c, s!.id, s!.openingCash);
     await run(c, 'UPDATE cash_sessions SET closed_at=UTC_TIMESTAMP(3), closed_by=?, expected_cash=?, counted_cash=?, notes=? WHERE id=?', [actor.id, summary.expectedCash, counted, notes.trim().slice(0, 200), s!.id]);
-    return { session: { ...s!, closedAt: new Date().toISOString(), closedBy: shortName(actor.email) }, summary, counted, difference: counted - summary.expectedCash };
+    return { session: { ...s!, closedAt: new Date().toISOString(), closedBy: shortName(actor.email) }, summary, counted, difference: counted - summary.expectedCash, notes: notes.trim().slice(0, 200) };
+  });
+}
+
+/* ---------------- kitchen alerts ("Ingrediente faltante") ---------------- */
+export type KitchenAlert = { id: string; itemId: string | null; label: string; note: string; by: string; at: string };
+
+/** Kitchen tells the till (and waiters) that something ran out. Part of the Cocina module. */
+export async function raiseAlert(actor: Actor, itemId: string | null, label: string, note: string) {
+  const db = database();
+  const m = await getModules(db);
+  if (!m.cocina) fail('El módulo de Cocina no está activo');
+  if (itemId && !/^[a-zA-Z0-9_-]+$/.test(itemId)) fail('Plato no válido');
+  await run(db, 'INSERT INTO kitchen_alerts(id,item_id,label,note,created_by,created_at) VALUES (?,?,?,?,?,UTC_TIMESTAMP(3))',
+    [randomUUID(), itemId, label.trim().slice(0, 120), note.trim().slice(0, 200), actor.id]);
+  return { ok: true as const };
+}
+
+/** Alerts nobody at the till has dismissed yet (last 12 hours). */
+export async function openAlerts(conn: Conn = database()): Promise<KitchenAlert[]> {
+  const m = await getModules(conn);
+  if (!m.cocina) return [];
+  const rows = await q<Record<string, unknown>>(conn, `SELECT k.id,k.item_id,k.label,k.note,k.created_at,${nameSql('a')} AS who FROM kitchen_alerts k LEFT JOIN accounts a ON a.id=k.created_by
+    WHERE k.seen_at IS NULL AND k.created_at >= UTC_TIMESTAMP() - INTERVAL 12 HOUR ORDER BY k.created_at DESC LIMIT 20`);
+  return rows.map((r) => ({ id: String(r['id']), itemId: (r['item_id'] as string | null) ?? null, label: String(r['label']), note: String(r['note'] ?? ''), by: r['who'] ? shortName(String(r['who'])) : '', at: iso(r['created_at'] as string)! }));
+}
+
+/** The till dismisses an alert and, if it names a dish, can mark that dish sold out in the same step. */
+export async function seeAlert(actor: Actor, id: string, soldOut: boolean) {
+  return tx(async (c) => {
+    const [a] = await q<{ item_id: string | null }>(c, 'SELECT item_id FROM kitchen_alerts WHERE id=? FOR UPDATE', [id]);
+    if (!a) fail('La alerta ya no existe');
+    await run(c, 'UPDATE kitchen_alerts SET seen_at=COALESCE(seen_at,UTC_TIMESTAMP(3)), seen_by=COALESCE(seen_by,?) WHERE id=?', [actor.id, id]);
+    if (soldOut && a!.item_id) await run(c, 'INSERT INTO menu_stock VALUES (?,1) ON DUPLICATE KEY UPDATE sold_out=1', [a!.item_id]);
+    return { ok: true as const };
   });
 }
 

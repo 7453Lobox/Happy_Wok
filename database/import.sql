@@ -1,7 +1,7 @@
 -- Happy Wok · instalación nueva: esquema + datos iniciales. Importar en una base vacía.
 CREATE TABLE IF NOT EXISTS app_lock (id INT PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT IGNORE INTO app_lock VALUES (1);
-CREATE TABLE IF NOT EXISTS accounts (id CHAR(36) PRIMARY KEY, email VARCHAR(255) NOT NULL UNIQUE, password_hash VARCHAR(255) NULL, session_version INT NOT NULL DEFAULT 0, last_sign_in DATETIME NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS accounts (id CHAR(36) PRIMARY KEY, email VARCHAR(255) NOT NULL UNIQUE, display_name VARCHAR(60) NULL, password_hash VARCHAR(255) NULL, session_version INT NOT NULL DEFAULT 0, last_sign_in DATETIME NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS user_roles (user_id CHAR(36) PRIMARY KEY, role ENUM('superadmin','owner','admin','staff','caja','cocina','domiciliario','mesero') NOT NULL, FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS sessions (token_hash CHAR(64) PRIMARY KEY, user_id CHAR(36) NOT NULL, version INT NOT NULL, expires_at DATETIME NOT NULL, FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE, INDEX (expires_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS password_resets (token_hash CHAR(64) PRIMARY KEY, user_id CHAR(36) NOT NULL, expires_at DATETIME NOT NULL, FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -45,6 +45,9 @@ CREATE TABLE IF NOT EXISTS orders (
   waiter_id CHAR(36) NULL,
   served_at DATETIME(3) NULL,
   comanda_printed_at DATETIME(3) NULL,
+  courier_collected_at DATETIME(3) NULL,
+  courier_collected_method VARCHAR(20) NULL,
+  courier_collected_amount INT UNSIGNED NULL,
   INDEX idx_orders_tab (tab_id),
   INDEX idx_orders_kitchen (kitchen),
   INDEX idx_orders_created (created_at),
@@ -156,12 +159,24 @@ CREATE TABLE IF NOT EXISTS table_tabs (
   open_key VARCHAR(10) NULL,
   waiter_id CHAR(36) NULL,
   guests TINYINT UNSIGNED NULL,
+  extra_tables VARCHAR(60) NOT NULL DEFAULT '',
   status ENUM('open','bill','closed','cancelled','merged') NOT NULL DEFAULT 'open',
   opened_at DATETIME(3) NOT NULL,
   bill_at DATETIME(3) NULL,
   closed_at DATETIME(3) NULL,
   UNIQUE KEY uq_tabs_open (open_key),
   INDEX idx_tabs_status (status, opened_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS kitchen_alerts (
+  id CHAR(36) PRIMARY KEY,
+  item_id VARCHAR(100) NULL,
+  label VARCHAR(120) NOT NULL,
+  note VARCHAR(200) NOT NULL DEFAULT '',
+  created_by CHAR(36) NULL,
+  created_at DATETIME(3) NOT NULL,
+  seen_at DATETIME(3) NULL,
+  seen_by CHAR(36) NULL,
+  INDEX idx_kitchen_alerts (seen_at, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS courier_settlements (
   id CHAR(36) PRIMARY KEY,

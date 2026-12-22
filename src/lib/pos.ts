@@ -108,20 +108,33 @@ export type SessionSummary = {
   courierCashPending: number;
   settlements: number;
   expectedCash: number;
+  /** Tips: the ones customers chose in the web cart and the ones the till added, with one line per receipt. */
+  tipsClient: number;
+  tipsCashier: number;
+  tipList: TipEntry[];
 };
+export type TipEntry = { receipt: string; label: string; amount: number; by: "client" | "cashier" };
+type SessionReceipt = { total: number; tip: number; voided: boolean; payments: { method: PayMethod; amount: number; byCourier: boolean; settled: boolean }[];
+  receipt?: string | undefined; label?: string | undefined; tipBy?: "client" | "cashier" | undefined };
 
 /**
  * Till summary. Cash a rider collects only enters the drawer when it is settled, so expected cash is:
  * opening + cash paid at the till + settlements received.
  */
-export function summarizeSession(opening: number, receipts: { total: number; tip: number; voided: boolean; payments: { method: PayMethod; amount: number; byCourier: boolean; settled: boolean }[] }[], settlements: number): SessionSummary {
+export function summarizeSession(opening: number, receipts: SessionReceipt[], settlements: number): SessionSummary {
   const byMethod = Object.fromEntries(PAY_METHODS.map((m) => [m, 0])) as Record<PayMethod, number>;
-  let sales = 0, tips = 0, count = 0, voided = 0, cashSales = 0, pending = 0;
+  let sales = 0, tips = 0, count = 0, voided = 0, cashSales = 0, pending = 0, tipsClient = 0;
+  const tipList: TipEntry[] = [];
   for (const r of receipts) {
     if (r.voided) { voided++; continue; }
     count++;
     sales += r.total - r.tip;
     tips += r.tip;
+    if (r.tip > 0) {
+      const by = r.tipBy ?? "cashier";
+      if (by === "client") tipsClient += r.tip;
+      tipList.push({ receipt: r.receipt ?? "", label: r.label ?? "", amount: r.tip, by });
+    }
     for (const p of r.payments) {
       byMethod[p.method] += p.amount;
       if (p.method === "efectivo") {
@@ -130,7 +143,7 @@ export function summarizeSession(opening: number, receipts: { total: number; tip
       }
     }
   }
-  return { byMethod, sales, tips, receipts: count, voided, cashSales, courierCashPending: pending, settlements, expectedCash: opening + cashSales + settlements };
+  return { byMethod, sales, tips, receipts: count, voided, cashSales, courierCashPending: pending, settlements, expectedCash: opening + cashSales + settlements, tipsClient, tipsCashier: tips - tipsClient, tipList };
 }
 
 export type KitchenState = "none" | "pending" | "preparing" | "done";

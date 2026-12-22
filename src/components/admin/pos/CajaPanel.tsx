@@ -11,6 +11,7 @@ import { closeTicket, comandaTicket, dispatchTicket, receiptNo, receiptTicket, s
 import { printInBrowser, printTicket, loadPrinters, type PrinterRole } from "@/lib/printing";
 import { ChargeDialog } from "./ChargeDialog";
 import { TabsSection } from "./TabsSection";
+import { KitchenAlerts, PendingLogDialog, SettleDialog, TipsDetail } from "./CajaExtras";
 import { Pill, ago, beep, clock, deliveryText, digits, kitchenLabel, minutesSince, useNewIds, usePosCall, useTick } from "./shared";
 
 const QUEUE_KEY = ["pos-queue"] as const;
@@ -47,6 +48,8 @@ export function CajaPanel({ role }: { role: TeamRole }) {
   const [open, setOpen] = useState<string | null>(null);
   const [showExpired, setShowExpired] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
+  const [settling, setSettling] = useState<string | null>(null);
+  const [showPending, setShowPending] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: QUEUE_KEY });
 
   const now = Date.now();
@@ -107,8 +110,10 @@ export function CajaPanel({ role }: { role: TeamRole }) {
   const deliver = (o: PosOrder) => run(async () => { await call({ action: "deliver", id: o.id }); toast.success(`#${o.code} entregado`); });
   const settle = (courierId: string) => run(async () => {
     const r = await call({ action: "settle", courierId });
-    if (r?.kind === "settle" && data) { await doPrint("receipt", settlementTicket(r.courier, r.amount, r.deliveries, r.at, data.pos)); toast.success(`Liquidación de ${r.courier}: ${fmt(r.amount)}`); }
+    if (r?.kind === "settle" && data) { setSettling(null); await doPrint("receipt", settlementTicket(r.courier, r.amount, r.deliveries, r.at, data.pos)); toast.success(`Liquidación de ${r.courier}: ${fmt(r.amount)}`); }
   });
+
+  const seeAlert = (id: string, soldOut: boolean) => run(async () => { await call({ action: "seeAlert", id, soldOut }); if (soldOut) { await qc.invalidateQueries({ queryKey: ["menu-rows"] }); toast.success("Plato marcado como agotado"); } });
 
   if (q.isLoading) return <section className="pos-wrap"><p className="py-10 text-center text-muted-foreground">Cargando la caja…</p></section>;
   if (q.isError || !data) return <section className="pos-wrap"><p className="py-10 text-center text-destructive">{q.error instanceof Error ? q.error.message : "No se pudo cargar la caja."}</p></section>;
@@ -116,6 +121,7 @@ export function CajaPanel({ role }: { role: TeamRole }) {
 
   return (
     <section className="pos-wrap space-y-5">
+      <KitchenAlerts alerts={data.alerts} onSee={seeAlert} busy={mut.isPending} />
       {/* Session */}
       {!data.session ? (
         <div className="pos-card pos-open">
@@ -183,6 +189,7 @@ export function CajaPanel({ role }: { role: TeamRole }) {
                       <Pill tone={o.kitchen === "none" ? "muted" : o.kitchen === "done" ? "green" : "amber"}><ChefHat size={12} /> {kitchenLabel(o.kitchen)}</Pill>
                       <Pill tone={paid ? "green" : "red"}><Receipt size={12} /> {paid ? "Pagado" : "Por cobrar"}</Pill>
                       {canAssign && <Pill tone={o.courierId ? "ink" : "muted"}><Bike size={12} /> {o.courierId ? o.courier : "Sin asignar"}</Pill>}
+                      {o.collected && <Pill tone="green">Cobró {o.courier}: {PAY_LABEL[o.collected.method]} {fmt(o.collected.amount)}</Pill>}
                     </span>
                     <b className="pos-total">{fmt(o.subtotal + o.tip)}</b>
                   </button>
@@ -239,7 +246,7 @@ export function CajaPanel({ role }: { role: TeamRole }) {
             {data.couriers.map((c) => (
               <div key={c.id} className="pos-courier">
                 <span><b>{c.name}</b><small>{c.pendingCash ? `Debe entregar ${fmt(c.pendingCash)} en efectivo` : "Sin efectivo pendiente"}</small></span>
-                <button className="pos-btn" disabled={!c.pendingCash || !data.session || mut.isPending} onClick={() => settle(c.id)}>Liquidar</button>
+                <button className="pos-btn" disabled={!data.session || mut.isPending} onClick={() => setSettling(c.id)}>Liquidar</button>
               </div>
             ))}
           </div>
@@ -262,6 +269,8 @@ export function CajaPanel({ role }: { role: TeamRole }) {
         </div>
       )}
 
+      <SettleDialog courierId={settling} onClose={() => setSettling(null)} onConfirm={settle} busy={mut.isPending} />
+      <PendingLogDialog open={showPending} onClose={() => setShowPending(false)} />
       <ChargeDialog order={charging} open={!!charging} onClose={() => setCharging(null)} onCharge={charge} busy={mut.isPending}
         tipOptions={data.pos.tipOptions} courierAllowed={data.modules.domicilios} />
 
@@ -277,8 +286,9 @@ export function CajaPanel({ role }: { role: TeamRole }) {
             {PAY_METHODS.filter((m) => s.byMethod[m] > 0).map((m) => <div key={m} className="flex justify-between"><span>{PAY_LABEL[m]}</span><b>{fmt(s.byMethod[m])}</b></div>)}
             <div className="flex justify-between border-t pt-1"><span>Base inicial</span><b>{fmt(data.session?.openingCash ?? 0)}</b></div>
             <div className="flex justify-between"><span>Liquidaciones de domicilio</span><b>{fmt(s.settlements)}</b></div>
+            <TipsDetail s={s} />
             <div className="flex justify-between text-base"><span className="font-bold">Efectivo esperado</span><b>{fmt(s.expectedCash)}</b></div>
-            {s.courierCashPending > 0 && <p className="text-xs text-destructive">Hay {fmt(s.courierCashPending)} sin liquidar en domiciliarios.</p>}
+            {s.courierCashPending > 0 && <button type="button" className="text-left text-xs text-destructive underline" onClick={() => setShowPending(true)}>Hay {fmt(s.courierCashPending)} sin liquidar en domiciliarios. Ver de dónde viene</button>}
           </div>}
           <label className="block text-sm">Efectivo contado
             <input className="adm-field mt-1 text-right text-lg font-bold" inputMode="numeric" value={counted ? Number(counted).toLocaleString("es-CO") : ""} onChange={(e) => setCounted(e.target.value.replace(/\D/g, ""))} autoFocus />

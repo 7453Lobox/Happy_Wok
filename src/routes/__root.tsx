@@ -116,6 +116,13 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const router = useRouter();
+  // iPhone/iPad: Safari zooms in when a field gets focus and stays zoomed (the page looks pushed to the right).
+  // maximum-scale=1 stops only that automatic zoom on iOS; pinch-to-zoom still works there. Android is left as is.
+  useEffect(() => {
+    const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    if (ios && meta && !meta.content.includes("maximum-scale")) meta.content = "width=device-width, initial-scale=1, maximum-scale=1";
+  }, []);
   useEffect(() => {
     const { data } = appClient.auth.onAuthStateChange((event) => {
       if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;

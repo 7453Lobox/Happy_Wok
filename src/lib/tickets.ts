@@ -117,7 +117,7 @@ export function dispatchTicket(o: PosOrder, pos: PosSettings): Ticket {
   return { lines, cut: true };
 }
 
-export type CloseReport = { session: { openedAt: string; openedBy: string; openingCash: number; closedAt: string; closedBy: string }; summary: SessionSummary; counted: number; difference: number };
+export type CloseReport = { session: { openedAt: string; openedBy: string; openingCash: number; closedAt: string; closedBy: string }; summary: SessionSummary; counted: number; difference: number; notes?: string | undefined };
 export function closeTicket(c: CloseReport, pos: PosSettings): Ticket {
   const s = c.summary;
   const lines: Line[] = [...header(pos),
@@ -131,6 +131,11 @@ export function closeTicket(c: CloseReport, pos: PosSettings): Ticket {
     { t: "row", left: "Anulados", right: String(s.voided) },
     { t: "row", left: "Ventas", right: fmt(s.sales), bold: true },
     { t: "row", left: "Propinas", right: fmt(s.tips) },
+    ...(s.tips ? [
+      { t: "row", left: "  Cliente (web)", right: fmt(s.tipsClient) } as Line,
+      { t: "row", left: "  Registradas en caja", right: fmt(s.tipsCashier) } as Line,
+      ...s.tipList.map((x): Line => ({ t: "row", left: `  ${x.receipt} ${x.label}`, right: fmt(x.amount) })),
+    ] : []),
     { t: "sep", char: "-" },
     ...PAY_METHODS.filter((m) => s.byMethod[m] > 0).map((m): Line => ({ t: "row", left: PAY_LABEL[m], right: fmt(s.byMethod[m]) })),
     { t: "sep", char: "-" },
@@ -141,6 +146,10 @@ export function closeTicket(c: CloseReport, pos: PosSettings): Ticket {
     { t: "row", left: "EFECTIVO CONTADO", right: fmt(c.counted), bold: true },
     { t: "row", left: c.difference >= 0 ? "SOBRANTE" : "FALTANTE", right: fmt(Math.abs(c.difference)), bold: true, big: true },
     ...(s.courierCashPending ? [{ t: "row", left: "Pendiente domiciliarios", right: fmt(s.courierCashPending) } as Line] : []),
+    ...(c.notes ? [{ t: "text", text: `Observaciones: ${c.notes}` } as Line] : []),
+    { t: "feed", n: 3 },
+    { t: "text", text: "______________________________", align: "center" },
+    { t: "text", text: `Firma cajera: ${c.session.closedBy}`, align: "center" },
     { t: "feed", n: 3 },
   ];
   return { lines, cut: true };
@@ -331,13 +340,15 @@ export function toEscPos(t: Ticket, opts: { width: number; codePage: CodePage; c
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 export function toHtml(tickets: Ticket[], width: number, logoUrl?: string): string {
   const mm = width >= 48 ? 80 : 58;
+  // Courier advances 0.6em per character: size the font so a full line (width chars) fits the paper and nothing is cut.
+  const px = (((mm - 6) / 25.4) * 96) / (width * 0.6);
   const body = tickets.map((t) => `<div class="tk">${t.logo && logoUrl ? `<img class="lg" src="${esc(logoUrl)}" alt="">` : ""}${layout(t, width).map((l) =>
     `<div class="l${l.bold ? " b" : ""}${l.big ? " g" : ""}" style="text-align:${l.align}">${esc(l.text) || "&nbsp;"}</div>`).join("")}</div>`).join("");
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Imprimir</title><style>
 @page { size: ${mm}mm auto; margin: 0; }
-body { margin: 0; font: 12px/1.25 "Courier New", ui-monospace, monospace; color: #000; }
+body { margin: 0; font: ${px.toFixed(2)}px/1.25 "Courier New", ui-monospace, monospace; color: #000; }
 .tk { width: ${mm - 6}mm; padding: 3mm; page-break-after: always; white-space: pre; overflow: hidden; }
 .lg { display: block; width: ${mm >= 80 ? 30 : 24}mm; margin: 0 auto 2mm; }
-.b { font-weight: 700; } .g { font-size: 20px; line-height: 1.15; font-weight: 700; }
+.b { font-weight: 700; } .g { font-size: ${(px * 2).toFixed(2)}px; line-height: 1.15; font-weight: 700; }
 </style></head><body>${body}</body></html>`;
 }

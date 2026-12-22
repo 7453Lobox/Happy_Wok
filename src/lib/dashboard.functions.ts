@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { access } from "@/lib/access.functions";
 import { checkoutSchema, lineSchema } from "@/lib/order";
-import { canSeeDashboard, type TeamRole } from "@/lib/team-rules";
+import { canSeeAllPeriods, canSeeDashboard, type TeamRole } from "@/lib/team-rules";
 import type { DashboardOrder, DashboardOrderItem, Delivery, OrderStatus } from "@/lib/dashboard";
 
 const submissionSchema = z.object({
@@ -127,7 +127,13 @@ type ItemRow = {
 export const getDashboardOrders = createServerFn({ method: "POST" })
   .inputValidator((d: unknown) => rangeSchema.parse(d))
   .handler(async ({ data }) => {
-    await requireDashboardRole();
+    const role = await requireDashboardRole();
+    // Cashiers only get today (Bogotá); the range is clamped on the server, not just hidden in the panel.
+    if (!canSeeAllPeriods(role)) {
+      const { periodRange } = await import("@/lib/dashboard");
+      const t = periodRange("today");
+      if (Date.parse(data.from) < Date.parse(t.from) || Date.parse(data.to) > Date.parse(t.to)) throw new Error("Sin permiso");
+    }
     const { database, rows } = await import("@/lib/db.server");
     const db = database();
     try {

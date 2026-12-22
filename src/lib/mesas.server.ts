@@ -7,7 +7,7 @@ import type { Pool, PoolConnection } from 'mysql2/promise';
 import { database } from './db.server';
 import { insertLines, validateLines, type LineInput } from './order-lines.server';
 import {
-  activeReceipt, fail, getModules, getPos, iso, loadOrders, nextCounter, oneOrder, openSession, q, run, shortName, tx,
+  activeReceipt, fail, getModules, getPos, iso, loadOrders, nameSql, nextCounter, oneOrder, openAlerts, openSession, q, run, shortName, tx,
   type Actor, type PosOrder, type PosPayment, type PosReceipt,
 } from './pos.server';
 import { orderCode, paymentError, validTip, type PaymentInput, type PayMethod, type PosSettings } from './pos';
@@ -21,12 +21,39 @@ export type TabReceipt = PosReceipt & { items: PartItem[] | null };
 export type PosTab = {
   id: string; table: string; zone: string; status: TabStatus; openedAt: string; billAt: string | null; closedAt: string | null;
   waiterId: string | null; waiter: string; guests: number | null;
+  /** Other tables joined to this account (a big group); they show as occupied by it. */
+  extras: string[];
   rounds: PosOrder[]; subtotal: number; paid: number; remaining: number; receipts: TabReceipt[];
   /** Tips the customers chose in web orders that were added to this table (a suggestion for the till). */
   clientTip: number;
 };
 
 const canonical = (n: string) => String(Number(n.trim()));
+const splitExtras = (v: unknown): string[] => String(v ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+
+/** Which open account holds each table, counting the tables joined to an account. Call inside a transaction holding app_lock. */
+async function occupancy(c: Conn): Promise<Map<string, { id: string; table: string }>> {
+  const open = await q<{ id: string; table_number: string; extra_tables: string }>(c, "SELECT id,table_number,extra_tables FROM table_tabs WHERE status IN ('open','bill') FOR UPDATE");
+  const m = new Map<string, { id: string; table: string }>();
+  for (const t of open) {
+    m.set(String(t.table_number), { id: t.id, table: String(t.table_number) });
+    for (const x of splitExtras(t.extra_tables)) m.set(x, { id: t.id, table: String(t.table_number) });
+  }
+  return m;
+}
+const lockTables = (c: Conn) => q(c, 'SELECT id FROM app_lock WHERE id=1 FOR UPDATE');
+
+/** Checks the extra tables for a group: on the map, not repeated, not the main table and free. */
+function checkExtras(zones: Parameters<typeof isTable>[0], main: string, extras: string[], busy: Map<string, { id: string; table: string }>, self?: string) {
+  const list = [...new Set(extras.map(canonical))].filter((x) => x !== main);
+  if (list.length > 8) fail('Puedes unir hasta 8 mesas');
+  for (const x of list) {
+    if (!isTable(zones, x)) fail(`La mesa ${x} no está en el mapa`);
+    const b = busy.get(x);
+    if (b && b.id !== self) fail(`La mesa ${x} ya está ocupada${b.table !== x ? ` (unida a la Mesa ${b.table})` : ''}`);
+  }
+  return list;
+}
 const parseItems = (v: unknown): PartItem[] | null => {
   if (v == null || v === '') return null;
   try {
@@ -42,12 +69,12 @@ async function needMesero(conn: Conn) {
 
 /** Table accounts with their rounds, parts charged and what is left to pay. */
 export async function loadTabs(conn: Conn, where: string, values: (string | number)[] = [], pos?: PosSettings): Promise<PosTab[]> {
-  const tabRows = await q<Record<string, unknown>>(conn, `SELECT t.*,a.email AS waiter_email FROM table_tabs t LEFT JOIN accounts a ON a.id=t.waiter_id WHERE ${where} ORDER BY t.opened_at`, values);
+  const tabRows = await q<Record<string, unknown>>(conn, `SELECT t.*,${nameSql('a')} AS waiter_email FROM table_tabs t LEFT JOIN accounts a ON a.id=t.waiter_id WHERE ${where} ORDER BY t.opened_at`, values);
   if (!tabRows.length) return [];
   const ids = tabRows.map((t) => String(t['id']));
   const marks = ids.map(() => '?').join(',');
   const rounds = (await loadOrders(conn, `o.tab_id IN (${marks})`, ids, 500)).sort((a, b) => (a.round ?? 0) - (b.round ?? 0));
-  const recRows = await q<Record<string, unknown>>(conn, `SELECT r.*,a.email AS cashier_email FROM receipts r LEFT JOIN accounts a ON a.id=r.cashier_id WHERE r.tab_id IN (${marks}) ORDER BY r.created_at`, ids);
+  const recRows = await q<Record<string, unknown>>(conn, `SELECT r.*,${nameSql('a')} AS cashier_email FROM receipts r LEFT JOIN accounts a ON a.id=r.cashier_id WHERE r.tab_id IN (${marks}) ORDER BY r.created_at`, ids);
   const recIds = recRows.map((r) => String(r['id']));
   const pays = recIds.length ? await q<Record<string, unknown>>(conn, `SELECT * FROM receipt_payments WHERE receipt_id IN (${recIds.map(() => '?').join(',')})`, recIds) : [];
   const zones = (pos ?? await getPos(conn)).tableZones;
@@ -70,6 +97,7 @@ export async function loadTabs(conn: Conn, where: string, values: (string | numb
       id, table, zone: zoneOf(zones, table), status: t['status'] as TabStatus,
       openedAt: iso(t['opened_at'] as string)!, billAt: iso(t['bill_at'] as string), closedAt: iso(t['closed_at'] as string),
       waiterId: (t['waiter_id'] as string | null) ?? null, waiter: shortName(t['waiter_email'] as string), guests: t['guests'] == null ? null : Number(t['guests']),
+      extras: splitExtras(t['extra_tables']),
       rounds: mine, subtotal, paid: subtotal - remaining, remaining, receipts,
       clientTip: mine.filter((r) => r.status !== 'cancelled' && r.tipBy === 'client').reduce((s, r) => s + r.tip, 0),
     };
@@ -93,23 +121,45 @@ export async function board() {
   await needMesero(db);
   const [pos, modules] = await Promise.all([getPos(db), getModules(db)]);
   const tabs = await loadTabs(db, `t.status IN ('open','bill')`, [], pos);
-  return { now: new Date().toISOString(), zones: pos.tableZones, tabs, screen: modules.cocina && pos.kitchenScreen };
+  return { now: new Date().toISOString(), zones: pos.tableZones, tabs, screen: modules.cocina && pos.kitchenScreen, alerts: await openAlerts(db) };
 }
 
-export async function openTab(actor: Actor, table: string, guests: number | null) {
+export async function openTab(actor: Actor, table: string, guests: number | null, extras: string[] = []) {
   const db = database();
   await needMesero(db);
   const pos = await getPos(db);
   const n = canonical(table);
   if (!isTable(pos.tableZones, n)) fail('Esa mesa no está en el mapa. Revísalo en Ajustes de caja.');
-  const id = randomUUID();
-  try {
-    await run(db, 'INSERT INTO table_tabs(id,table_number,open_key,waiter_id,guests,status,opened_at) VALUES (?,?,?,?,?,\'open\',UTC_TIMESTAMP(3))', [id, n, n, actor.id, guests]);
-  } catch (e) {
-    if (e && typeof e === 'object' && 'code' in e && e.code === 'ER_DUP_ENTRY') fail(`La mesa ${n} ya tiene una cuenta abierta`);
-    throw e;
-  }
-  return oneTab(db, id);
+  return tx(async (c) => {
+    await lockTables(c);
+    const busy = await occupancy(c);
+    const b = busy.get(n);
+    if (b) fail(b.table === n ? `La mesa ${n} ya tiene una cuenta abierta` : `La mesa ${n} está unida a la Mesa ${b.table}`);
+    const list = checkExtras(pos.tableZones, n, extras, busy);
+    const id = randomUUID();
+    try {
+      await run(c, 'INSERT INTO table_tabs(id,table_number,open_key,waiter_id,guests,status,opened_at,extra_tables) VALUES (?,?,?,?,?,\'open\',UTC_TIMESTAMP(3),?)', [id, n, n, actor.id, guests, list.join(',')]);
+    } catch (e) {
+      if (e && typeof e === 'object' && 'code' in e && e.code === 'ER_DUP_ENTRY') fail(`La mesa ${n} ya tiene una cuenta abierta`);
+      throw e;
+    }
+    return oneTab(c, id);
+  });
+}
+
+/** Joins free tables to an open account (or separates them) when the group grows or shrinks. */
+export async function setExtras(tabId: string, extras: string[]) {
+  const db = database();
+  await needMesero(db);
+  const pos = await getPos(db);
+  return tx(async (c) => {
+    await lockTables(c);
+    const tab = await oneTab(c, tabId, true);
+    if (!isOpen(tab)) fail('Esta mesa ya se cerró');
+    const list = checkExtras(pos.tableZones, tab.table, extras, await occupancy(c), tab.id);
+    await run(c, 'UPDATE table_tabs SET extra_tables=? WHERE id=?', [list.join(','), tabId]);
+    return oneTab(c, tabId);
+  });
 }
 
 /** A round goes straight to the kitchen: it is confirmed (no WhatsApp) and gets its own #HW code. */
@@ -169,12 +219,15 @@ export async function moveTab(tabId: string, table: string) {
   const n = canonical(table);
   if (!isTable(pos.tableZones, n)) fail('Esa mesa no está en el mapa');
   return tx(async (c) => {
+    await lockTables(c);
     const tab = await oneTab(c, tabId, true);
     if (!isOpen(tab)) fail('Esta mesa ya se cerró');
     if (tab.table === n) fail('La cuenta ya está en esa mesa');
-    const [other] = await q<{ id: string }>(c, 'SELECT id FROM table_tabs WHERE open_key=? FOR UPDATE', [n]);
+    const holder = (await occupancy(c)).get(n);
+    const other = holder && holder.id !== tabId ? { id: holder.id } : null;
     if (!other) {
-      await run(c, 'UPDATE table_tabs SET table_number=?, open_key=? WHERE id=?', [n, n, tabId]);
+      // Moving takes the account to one table; tables joined to it are released (join them again if needed).
+      await run(c, "UPDATE table_tabs SET table_number=?, open_key=?, extra_tables='' WHERE id=?", [n, n, tabId]);
       await run(c, "UPDATE orders SET table_number=?, customer_name=?, updated_at=UTC_TIMESTAMP(3) WHERE tab_id=?", [n, `Mesa ${n}`, tabId]);
       return { tab: await oneTab(c, tabId), merged: false };
     }
@@ -212,7 +265,8 @@ export async function attachToTab(orderId: string) {
     if (!o.receivedAt) fail('Primero confirma que el pedido llegó por WhatsApp');
     if (o.tabId) fail('El pedido ya está en una cuenta de mesa');
     if (activeReceipt(o)) fail('El pedido ya tiene comprobante');
-    const [t] = await q<{ id: string }>(c, 'SELECT id FROM table_tabs WHERE open_key=? FOR UPDATE', [canonical(o.table)]);
+    await lockTables(c);
+    const t = (await occupancy(c)).get(canonical(o.table));
     if (!t) fail(`La mesa ${o.table} no tiene una cuenta abierta`);
     const tab = await oneTab(c, t!.id);
     await run(c, 'UPDATE orders SET tab_id=?, round_no=?, table_number=?, updated_at=UTC_TIMESTAMP(3) WHERE id=?', [tab.id, nextRound(tab.rounds), tab.table, orderId]);
@@ -286,8 +340,11 @@ export async function voidTabReceipt(actor: Actor, receiptId: string, reason: st
     const tab = await oneTab(c, r!.tab_id!, true);
     await run(c, 'UPDATE receipts SET voided_at=UTC_TIMESTAMP(3), voided_by=?, void_reason=? WHERE id=?', [actor.id, reason.trim().slice(0, 160), receiptId]);
     if (tab.status === 'closed') {
-      const [busy] = await q<{ id: string }>(c, 'SELECT id FROM table_tabs WHERE open_key=? FOR UPDATE', [tab.table]);
-      await run(c, "UPDATE table_tabs SET status='bill', open_key=?, closed_at=NULL WHERE id=?", [busy ? null : tab.table, tab.id]);
+      await lockTables(c);
+      const busy = await occupancy(c);
+      // Reopens on its table if still free; joined tables that someone else took are left out.
+      const extras = tab.extras.filter((x) => !busy.has(x));
+      await run(c, "UPDATE table_tabs SET status='bill', open_key=?, extra_tables=?, closed_at=NULL WHERE id=?", [busy.has(tab.table) ? null : tab.table, extras.join(','), tab.id]);
       await run(c, 'UPDATE orders SET delivered_at=NULL, updated_at=UTC_TIMESTAMP(3) WHERE tab_id=?', [tab.id]);
     }
     return oneTab(c, tab.id);

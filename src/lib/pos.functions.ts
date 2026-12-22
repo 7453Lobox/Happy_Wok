@@ -43,11 +43,18 @@ const input = z.discriminatedUnion('action', [
   z.object({ action: z.literal('deliver'), id: uuid, payments: z.array(payment).min(1).max(6).nullable().optional() }),
   z.object({ action: z.literal('courierMine') }),
   z.object({ action: z.literal('settle'), courierId: uuid }),
+  z.object({ action: z.literal('settlePreview'), courierId: uuid }),
+  z.object({ action: z.literal('pendingCourierLog') }),
+  z.object({ action: z.literal('collect'), id: uuid, method: z.enum(PAY_METHODS).nullable(), payments: z.array(payment).min(1).max(6).nullable() }),
+  z.object({ action: z.literal('kitchenAlert'), itemId: z.string().max(100).nullable(), label: z.string().trim().min(2, 'Escribe qué falta').max(120), note: z.string().max(200) }),
+  z.object({ action: z.literal('kitchenAlerts') }),
+  z.object({ action: z.literal('seeAlert'), id: uuid, soldOut: z.boolean() }),
   z.object({ action: z.literal('openSession'), openingCash: z.number().int().nonnegative() }),
   z.object({ action: z.literal('closeSession'), counted: z.number().int().nonnegative(), notes: z.string().max(200) }),
   // Mesero
   z.object({ action: z.literal('tables') }),
-  z.object({ action: z.literal('openTab'), table: tableNo, guests: z.number().int().min(1).max(50).nullable() }),
+  z.object({ action: z.literal('openTab'), table: tableNo, guests: z.number().int().min(1).max(50).nullable(), extras: z.array(tableNo).max(8).optional() }),
+  z.object({ action: z.literal('setExtras'), tabId: uuid, extras: z.array(tableNo).max(8) }),
   z.object({ action: z.literal('sendRound'), tabId: uuid, token: uuid, lines: z.array(lineSchema).min(1).max(50), notes: z.string().max(200) }),
   z.object({ action: z.literal('requestBill'), tabId: uuid }),
   z.object({ action: z.literal('served'), id: uuid }),
@@ -94,13 +101,20 @@ export const pos = createServerFn({ method: 'POST' })
         case 'deliver': { const a = await s.requireActor((r) => canUseCaja(r) || canDeliver(r)); return { kind: 'order' as const, order: await s.markDelivered(a, data.id, data.payments ?? null) }; }
         case 'courierMine': { const a = await s.requireActor(canDeliver); return { kind: 'courier' as const, ...(await s.courierMine(a)) }; }
         case 'settle': { const a = await s.requireActor(canUseCaja); return { kind: 'settle' as const, ...(await s.settle(a, data.courierId)) }; }
+        case 'settlePreview': await s.requireActor(canUseCaja); return { kind: 'settlePreview' as const, ...(await s.settlePreview(data.courierId)) };
+        case 'pendingCourierLog': await s.requireActor(canUseCaja); return { kind: 'pendingLog' as const, ...(await s.pendingCourierLog()) };
+        case 'collect': { const a = await s.requireActor(canDeliver); return { kind: 'order' as const, order: await s.collect(a, data.id, data.method, data.payments) }; }
+        case 'kitchenAlert': { const a = await s.requireActor(canUseKitchen); return { kind: 'ok' as const, ...(await s.raiseAlert(a, data.itemId, data.label, data.note)) }; }
+        case 'kitchenAlerts': await s.requireActor((r) => canUseKitchen(r) || canWait(r)); return { kind: 'alerts' as const, alerts: await s.openAlerts() };
+        case 'seeAlert': { const a = await s.requireActor(canUseCaja); return { kind: 'ok' as const, ...(await s.seeAlert(a, data.id, data.soldOut)) }; }
         case 'openSession': { const a = await s.requireActor(canUseCaja); return { kind: 'session' as const, session: await s.startSession(a, data.openingCash) }; }
         case 'closeSession': { const a = await s.requireActor(canUseCaja); return { kind: 'closed' as const, ...(await s.closeSession(a, data.counted, data.notes)) }; }
         default: {
           const m = await import('./mesas.server');
           switch (data.action) {
             case 'tables': { const a = await s.requireActor(canWait); return { kind: 'tables' as const, me: a.id, ...(await m.board()) }; }
-            case 'openTab': { const a = await s.requireActor(canWait); return { kind: 'tab' as const, tab: await m.openTab(a, data.table, data.guests) }; }
+            case 'openTab': { const a = await s.requireActor(canWait); return { kind: 'tab' as const, tab: await m.openTab(a, data.table, data.guests, data.extras ?? []) }; }
+            case 'setExtras': await s.requireActor(canWait); return { kind: 'tab' as const, tab: await m.setExtras(data.tabId, data.extras) };
             case 'sendRound': { const a = await s.requireActor(canWait); return { kind: 'tab' as const, tab: await m.sendRound(a, data.tabId, data.token, data.lines, data.notes) }; }
             case 'requestBill': await s.requireActor(canWait); return { kind: 'tab' as const, tab: await m.requestBill(data.tabId) };
             case 'served': await s.requireActor(canWait); return { kind: 'tab' as const, tab: await m.served(data.id) };

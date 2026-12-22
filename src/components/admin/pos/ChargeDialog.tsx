@@ -31,7 +31,8 @@ export function ChargeDialog({ order, open, onClose, onCharge, tipOptions, couri
   useEffect(() => {
     if (!open || !order) return;
     setTipChoice("none"); setTipOther("");
-    const first = CART_TO_METHOD[order.payment] ?? "efectivo";
+    // If the rider already charged it, bill it the way the customer paid.
+    const first = (fixedTotal == null ? order.collected?.method : undefined) ?? CART_TO_METHOD[order.payment] ?? "efectivo";
     const amount = fixedTotal ?? order.subtotal + (order.tipBy === "client" ? order.tip : 0);
     setRows([{ method: first, amount: String(amount), reference: "", received: "", byCourier: courierAllowed && first === "efectivo" && fixedTotal == null && order.delivery === "domicilio" }]);
   }, [open, order?.id]); // eslint-disable-line react-hooks/exhaustive-deps
