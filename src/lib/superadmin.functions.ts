@@ -1,6 +1,62 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 
+const money = z.number().int().min(0).max(100_000_000);
+const planIds = z.array(z.enum(['esencial', 'pro', 'multi', 'ar'])).max(4);
+const moduleKeys = z.array(z.enum(['caja', 'cocina', 'mesero', 'domicilios', 'facturacion'])).max(5);
+const pricingSchema = z.object({
+  plans: z.array(z.object({
+    id: z.enum(['esencial', 'pro', 'multi', 'ar']), name: z.string().trim().min(2, 'Cada plan necesita nombre').max(60), fullName: z.string().trim().max(60).optional(),
+    setup: money, landingAddon: money, monthly: money, note: z.string().trim().max(160), features: z.array(z.string().trim().min(1).max(120)).max(20), soon: z.boolean().optional(),
+  })).length(4),
+  modules: z.record(z.enum(['caja', 'cocina', 'mesero', 'domicilios', 'facturacion']), z.object({ price: money, desc: z.string().trim().max(200), soon: z.boolean(), plans: planIds })),
+  pack: z.object({ name: z.string().trim().min(2).max(60), price: money, modules: moduleKeys }),
+  discounts: z.object({ semester: z.number().int().min(0).max(90), year: z.number().int().min(0).max(90) }),
+  extraBranch: z.object({ setup: money, monthly: money }),
+  reminderDays: z.number().int().min(0).max(60),
+});
+const pricingInput = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('get') }),
+  z.object({ action: z.literal('save'), pricing: pricingSchema }),
+  z.object({ action: z.literal('reset') }),
+]);
+
+/** SuperAdmin only: «Planes y precios» (prices, plans, modules, pack, discounts) with a change log. */
+export const pricingAdmin = createServerFn({ method: 'POST' })
+  .inputValidator((d: unknown) => { try { return pricingInput.parse(d); } catch (e) { throw new Error(e instanceof z.ZodError ? e.issues[0]?.message ?? 'Datos no válidos' : 'Datos no válidos'); } })
+  .handler(async ({ data }) => {
+    const { requireSuperadmin } = await import('./demo.server');
+    const actor = await requireSuperadmin();
+    const { database, rows } = await import('./db.server');
+    const { readPricing } = await import('./billing.server');
+    const { normalizePricing, DEFAULT_PRICING } = await import('./billing');
+    const db = database();
+    if (data.action !== 'get') {
+      const before = await readPricing(db);
+      const after = data.action === 'reset' ? DEFAULT_PRICING : normalizePricing(data.pricing);
+      if (JSON.stringify(before) !== JSON.stringify(after)) {
+        const conn = await db.getConnection();
+        try {
+          await conn.beginTransaction();
+          if (data.action === 'reset') await conn.execute("DELETE FROM site_settings WHERE `key`='pricing'");
+          else await conn.execute("INSERT INTO site_settings(`key`,value) VALUES ('pricing',?) ON DUPLICATE KEY UPDATE value=VALUES(value)", [JSON.stringify(after)]);
+          await conn.execute('INSERT INTO pricing_log(id,changed_by,changed_at,before_json,after_json) VALUES (UUID(),?,UTC_TIMESTAMP(3),?,?)', [actor.id, JSON.stringify(before), JSON.stringify(after)]);
+          // Keep the last 50 changes.
+          await conn.execute('DELETE FROM pricing_log WHERE id NOT IN (SELECT id FROM (SELECT id FROM pricing_log ORDER BY changed_at DESC LIMIT 50) AS keep)');
+          await conn.commit();
+        } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
+      }
+    }
+    const [saved] = await rows<{ n: number }>(db, "SELECT COUNT(*) AS n FROM site_settings WHERE `key`='pricing'");
+    const [sub] = await rows<{ plan: string }>(db, 'SELECT plan FROM subscriptions WHERE id=1');
+    const log = await rows<{ changed_at: Date | string; who: string; before_json: string; after_json: string }>(db,
+      "SELECT l.changed_at, COALESCE(NULLIF(a.display_name,''),a.email,'') AS who, l.before_json, l.after_json FROM pricing_log l LEFT JOIN accounts a ON a.id=l.changed_by ORDER BY l.changed_at DESC LIMIT 50");
+    return {
+      pricing: await readPricing(db), custom: Number(saved?.n ?? 0) > 0, plan: sub?.plan ?? 'pro',
+      log: log.map((r) => ({ at: r.changed_at instanceof Date ? r.changed_at.toISOString() : new Date(`${String(r.changed_at).replace(' ', 'T')}Z`).toISOString(), who: r.who, before: normalizePricing(JSON.parse(r.before_json)), after: normalizePricing(JSON.parse(r.after_json)) })),
+    };
+  });
+
 const input = z.discriminatedUnion('action', [
   z.object({ action: z.literal('get') }),
   z.object({ action: z.literal('set'), plan: z.enum(['esencial', 'pro', 'multi']), mode: z.enum(['full', 'menu', 'landing']), bonus: z.boolean() }),

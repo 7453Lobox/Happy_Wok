@@ -6,6 +6,8 @@ import { Gift, LayoutTemplate } from "lucide-react";
 import { fmt } from "@/data/menu";
 import { allowedModes, annualPrice, monthlyAmount, normalizeMode, planById, planLabel, SITE_MODE_LABEL, type SiteMode } from "@/lib/billing";
 import { planAdmin } from "@/lib/superadmin.functions";
+import { usePricingAdmin } from "@/components/admin/PricingPanel";
+import { DEFAULT_PRICING } from "@/lib/billing";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 
 type PlanChoice = "esencial" | "pro" | "multi";
@@ -20,6 +22,7 @@ export function PlanModePanel() {
   const qc = useQueryClient();
   const call = useServerFn(planAdmin);
   const current = useQuery({ queryKey: ["plan-admin"], queryFn: () => call({ data: { action: "get" } }) });
+  const pr = usePricingAdmin().data?.pricing ?? DEFAULT_PRICING;
   const [plan, setPlan] = useState<PlanChoice>("pro");
   const [mode, setMode] = useState<SiteMode>("full");
   const [bonus, setBonus] = useState(false);
@@ -33,6 +36,7 @@ export function PlanModePanel() {
     onSuccess: (r) => {
       qc.setQueryData(["plan-admin"], r);
       qc.invalidateQueries({ queryKey: ["billing"] });
+      qc.invalidateQueries({ queryKey: ["pricing-admin"] });
       qc.invalidateQueries({ queryKey: ["menu-rows"] });
       toast.success("Plan y modalidad actualizados");
     },
@@ -42,8 +46,8 @@ export function PlanModePanel() {
   const canBonus = plan !== "esencial" && mode === "full";
   const c = current.data;
   const changed = !!c && (c.plan !== plan || c.mode !== mode || c.bonus !== (canBonus && bonus));
-  const yearly = annualPrice(plan, mode, canBonus && bonus);
-  const monthly = monthlyAmount(plan);
+  const yearly = annualPrice(plan, mode, canBonus && bonus, pr);
+  const monthly = monthlyAmount(plan, 0, 0, pr);
 
   return (
     <article className="sa-card">
@@ -55,7 +59,7 @@ export function PlanModePanel() {
             <p className="sa-label">Plan</p>
             <div className="sa-seg">
               {(["esencial", "pro", "multi"] as const).map((p) => (
-                <button key={p} type="button" className={plan === p ? "on" : ""} aria-pressed={plan === p} onClick={() => pickPlan(p)}>{planById(p).name}</button>
+                <button key={p} type="button" className={plan === p ? "on" : ""} aria-pressed={plan === p} onClick={() => pickPlan(p)}>{planById(p, pr).name}</button>
               ))}
             </div>
           </div>
@@ -72,16 +76,16 @@ export function PlanModePanel() {
           <label className={`sa-bonus ${canBonus ? "" : "off"}`}>
             <input type="checkbox" checked={canBonus && bonus} disabled={!canBonus} onChange={(e) => setBonus(e.target.checked)} />
             <Gift size={18} />
-            <span><b>Landing de regalo (bono)</b><small>{canBonus ? `El cliente tiene Menú + Landing al precio sin landing: ahorra ${fmt(planById(plan).landingAddon)} al año.` : "Disponible en Pro y Multi-Sedes con la modalidad Menú + Landing."}</small></span>
+            <span><b>Landing de regalo (bono)</b><small>{canBonus ? `El cliente tiene Menú + Landing al precio sin landing: ahorra ${fmt(planById(plan, pr).landingAddon)} al año.` : "Disponible en Pro y Multi-Sedes con la modalidad Menú + Landing."}</small></span>
           </label>
           <div className="sa-summary">
-            <div><small>Quedaría como</small><b>{planLabel(plan, mode)}</b><span>{SITE_MODE_LABEL[mode]}{canBonus && bonus ? " · landing de regalo" : ""}</span></div>
+            <div><small>Quedaría como</small><b>{planLabel(plan, mode, pr)}</b><span>{SITE_MODE_LABEL[mode]}{canBonus && bonus ? " · landing de regalo" : ""}</span></div>
             <div className="text-right"><b>{fmt(yearly)} / año</b>{monthly > 0 && <span>+ {fmt(monthly)} / mes servidor y mantenimiento</span>}</div>
           </div>
           <div><button className="btn-fire sm" disabled={!changed || save.isPending} onClick={() => setAsk(true)}>{save.isPending ? "Guardando…" : "Guardar cambios"}</button></div>
         </>
       )}
-      <ConfirmDialog open={ask} title="¿Aplicar el cambio de plan?" text={`El sitio pasará a «${SITE_MODE_LABEL[mode]}» con el plan ${planLabel(plan, mode)} (${fmt(yearly)} / año). El cambio se ve de inmediato en la web pública.`} confirmLabel="Aplicar"
+      <ConfirmDialog open={ask} title="¿Aplicar el cambio de plan?" text={`El sitio pasará a «${SITE_MODE_LABEL[mode]}» con el plan ${planLabel(plan, mode, pr)} (${fmt(yearly)} / año). El cambio se ve de inmediato en la web pública.`} confirmLabel="Aplicar"
         onCancel={() => setAsk(false)} onConfirm={() => { setAsk(false); save.mutate(); }} />
     </article>
   );

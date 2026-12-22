@@ -1,20 +1,24 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { modulesMonthly, monthlyAmount, normalizeMode, periodAmount, PERIODS, planLabel } from './billing';
+import { modulesMonthly, monthlyAmount, normalizeMode, periodAmount, periodDiscount, PERIODS, planLabel } from './billing';
 const referenceSchema = z.object({reference:z.string().min(3).max(80)});
 
 export const getBilling = createServerFn({method:'POST'}).handler(async () => {
   const {requireBillingActor} = await import('./billing-auth.server');
   const actor = await requireBillingActor();
   const {database,rows} = await import('./db.server');
-  const {normalizeSub,normalizePayment} = await import('./billing.server');
+  const {normalizeSub,normalizePayment,readPricing} = await import('./billing.server');
   const db=database();
+  const pricing=await readPricing(db);
+  const {normalizeLimits}=await import('./team-rules');
+  const [lim]=await rows<{value:string|null}>(db,"SELECT value FROM site_settings WHERE `key`='role_limits'");
+  let roleLimits=normalizeLimits(null);try{roleLimits=normalizeLimits(lim?.value?JSON.parse(lim.value):null);}catch{/* factory limits */}
   const [sub] = await rows<import('./billing.types').Subscription>(db,'SELECT id,plan,started_at,paid_until,cycle_end,site_mode,landing_bonus FROM subscriptions WHERE id=1');
   const payments = await rows<import('./billing.types').Payment>(db,'SELECT id,reference,invoice_no,concept,months,amount,method,status,created_at,paid_at,period_start,period_end FROM payments ORDER BY created_at DESC LIMIT 1000');
   const [usage] = await rows<{cuentas:number}>(db,"SELECT COUNT(*) AS cuentas FROM user_roles WHERE role<>'superadmin'");
   const {getModules}=await import('./pos.server');
   const modules=await getModules(db).catch(()=>null);
-  return {modules,sub:sub ? normalizeSub(sub) : null,payments:payments.map(normalizePayment),cuentas:Number(usage?.cuentas ?? 0),developer:actor.role==='superadmin',wompiReady:!!(process.env['WOMPI_PUBLIC_KEY'] && process.env['WOMPI_INTEGRITY_SECRET'] && process.env['WOMPI_EVENTS_SECRET'] && process.env['WOMPI_PRIVATE_KEY']),accounts:{nequi:process.env['PAY_NEQUI'] ?? '',bancolombia:process.env['PAY_BANCOLOMBIA'] ?? '',daviplata:process.env['PAY_DAVIPLATA'] ?? ''}};
+  return {pricing,maxAccounts:Object.values(roleLimits).reduce((s,n)=>s+n,0),modules,sub:sub ? normalizeSub(sub) : null,payments:payments.map(normalizePayment),cuentas:Number(usage?.cuentas ?? 0),developer:actor.role==='superadmin',wompiReady:!!(process.env['WOMPI_PUBLIC_KEY'] && process.env['WOMPI_INTEGRITY_SECRET'] && process.env['WOMPI_EVENTS_SECRET'] && process.env['WOMPI_PRIVATE_KEY']),accounts:{nequi:process.env['PAY_NEQUI'] ?? '',bancolombia:process.env['PAY_BANCOLOMBIA'] ?? '',daviplata:process.env['PAY_DAVIPLATA'] ?? ''}};
 });
 
 export const startPayment = createServerFn({method:'POST'})
@@ -23,17 +27,19 @@ export const startPayment = createServerFn({method:'POST'})
     const {requireBillingActor} = await import('./billing-auth.server');
     const actor=await requireBillingActor();
     const {database,rows}=await import('./db.server');
-    const {normalizeSub,sha256Hex}=await import('./billing.server');
+    const {normalizeSub,sha256Hex,readPricing}=await import('./billing.server');
     const db=database();
+    const pricing=await readPricing(db);
     const [raw]=await rows<import('./billing.types').Subscription>(db,'SELECT id,plan,started_at,paid_until,cycle_end,site_mode,landing_bonus FROM subscriptions WHERE id=1');
     if(!raw)throw new Error('No se encontró la suscripción');
     const s=normalizeSub(raw),months=PERIODS[data.kind].months;
     const {getModules}=await import('./pos.server');
-    const amount=periodAmount(data.kind,monthlyAmount(s.plan,0,modulesMonthly(await getModules(db))));
+    const amount=periodAmount(data.kind,monthlyAmount(s.plan,0,modulesMonthly(await getModules(db),pricing),pricing),pricing);
     if(amount<=0)throw new Error('Tu plan no tiene mensualidad');
     const origin=process.env['APP_ORIGIN']!;
     const reference=`HW-${Date.now()}-${crypto.randomUUID().slice(0,8)}`;
-    const concept=months===1?`Mensualidad ${planLabel(s.plan,normalizeMode(s.plan,s.site_mode))}`:`${planLabel(s.plan,normalizeMode(s.plan,s.site_mode))} · ${months} meses (${PERIODS[data.kind].discount}% de descuento)`;
+    const label=planLabel(s.plan,normalizeMode(s.plan,s.site_mode),pricing);
+    const concept=months===1?`Mensualidad ${label}`:`${label} · ${months} meses (${periodDiscount(data.kind,pricing)}% de descuento)`;
     let url:string|null=null;
     if(data.method==='wompi'){
       const pub=process.env['WOMPI_PUBLIC_KEY'],sec=process.env['WOMPI_INTEGRITY_SECRET'];

@@ -348,3 +348,17 @@ SET @hw_coll := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TAB
 SET @hw_now := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'einvoices' AND COLUMN_NAME = 'id');
 SET @hw_sql := IF(@hw_coll IS NOT NULL AND @hw_now IS NOT NULL AND @hw_coll <> @hw_now, CONCAT('ALTER TABLE einvoices CONVERT TO CHARACTER SET utf8mb4 COLLATE ', @hw_coll), 'SELECT 1');
 PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+
+-- v5.1 · Super Admin «Planes y precios»: historial de cambios. changed_by con la collation de accounts.id.
+CREATE TABLE IF NOT EXISTS pricing_log (
+  id CHAR(36) PRIMARY KEY,
+  changed_by CHAR(36) NOT NULL,
+  changed_at DATETIME(3) NOT NULL,
+  before_json MEDIUMTEXT NOT NULL,
+  after_json MEDIUMTEXT NOT NULL,
+  INDEX idx_pricing_log (changed_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @hw_acc := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'accounts' AND COLUMN_NAME = 'id');
+SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pricing_log' AND COLUMN_NAME = 'changed_by');
+SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE pricing_log MODIFY changed_by CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NOT NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;

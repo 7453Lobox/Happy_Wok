@@ -7,7 +7,7 @@ import type { Pool, PoolConnection, RowDataPacket, ResultSetHeader } from 'mysql
 import { database, rows } from './db.server';
 import { canDeliver, canEditMenu, canUseCaja, canUseKitchen, canVoid, canWait, type TeamRole } from './team-rules';
 import {
-  DEFAULT_MODULES, DEFAULT_POS, WAIT_MINUTES, orderCode, parseCode, paymentError, summarizeSession, validTip,
+  DEFAULT_MODULES, DEFAULT_POS, MODULE_INFO, WAIT_MINUTES, orderCode, parseCode, paymentError, summarizeSession, validTip,
   type KitchenState, type Modules, type PaymentInput, type PayMethod, type PosSettings,
 } from './pos';
 import { customerError, mainMethod, type EInvoiceCustomer, type EInvoiceInfo } from './einvoice';
@@ -74,8 +74,20 @@ async function writeJson(conn: Conn, key: string, value: object) {
 export const getModules = (conn: Conn = database()) => readJson<Modules>(conn, 'modules', DEFAULT_MODULES);
 export const getPos = (conn: Conn = database()) => readJson<PosSettings>(conn, 'pos', DEFAULT_POS);
 export async function setModules(m: Modules) {
+  const db = database();
+  // «Planes y precios»: a module marked "Próximamente", or not offered in the current plan, cannot be turned on.
+  const { readPricing } = await import('./billing.server');
+  const pricing = await readPricing(db);
+  const [sub] = await q<{ plan: string }>(db, 'SELECT plan FROM subscriptions WHERE id=1');
+  const plan = sub?.plan ?? 'pro';
+  const before = await getModules(db);
+  for (const k of Object.keys(pricing.modules) as (keyof Modules)[]) {
+    const mp = pricing.modules[k];
+    // Only turning a module ON is checked: one already active keeps working until it is turned off.
+    if (m[k] && !before[k] && (mp.soon || !mp.plans.includes(plan as (typeof mp.plans)[number]))) fail(`El módulo ${MODULE_INFO.find((i) => i.key === k)?.name ?? k} no está disponible en el plan actual`);
+  }
   // Mesero and electronic invoicing need Caja (both are charged at the till).
-  await writeJson(database(), 'modules', { ...m, mesero: m.mesero && m.caja, facturacion: m.facturacion && m.caja });
+  await writeJson(db, 'modules', { ...m, mesero: m.mesero && m.caja, facturacion: m.facturacion && m.caja });
 }
 export async function setPos(p: PosSettings) { await writeJson(database(), 'pos', p); }
 /** What the public cart needs: whether to offer the voluntary tip and with which choices. */

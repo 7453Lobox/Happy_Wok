@@ -5,7 +5,7 @@ import { AlertTriangle, CalendarClock, Check, CheckCircle2, ChevronRight, Credit
 import { useServerFn } from "@tanstack/react-start";
 
 import { fmt, MENU } from "@/data/menu";
-import { annualPrice, daysLeft, listName, listPrice, MODULE_PRICES, modulesMonthly, monthlyAmount, needsReminder, nextPlan, normalizeMode, periodAmount, PERIODS, planById, planFeatures, planLabel, PLANS, REMINDER_DAYS, SITE_MODE_LABEL, type PeriodKind } from "@/lib/billing";
+import { annualPrice, daysLeft, DEFAULT_PRICING, listName, listPrice, modulesMonthly, monthlyAmount, needsReminder, normalizeMode, packApplies, periodAmount, periodDiscount, planById, planFeatures, planLabel, SITE_MODE_LABEL, type PeriodKind } from "@/lib/billing";
 import { MODULE_INFO } from "@/lib/pos";
 import { getBilling, startPayment, confirmPayment } from "@/lib/billing.functions";
 import nequiLogo from "@/assets/pay-nequi.png";
@@ -48,12 +48,15 @@ export function SubscriptionPanel({ onRenew }: { onRenew?: () => void }) {
   if (q.isLoading) return <section className={box}>Cargando…</section>;
   if (q.isError) return <section className={box}>No se pudieron cargar los pagos. <button onClick={() => q.refetch()}>Reintentar</button></section>;
   if (!sub) return <section className={box}>No hay una suscripción registrada.</section>;
-  const plan = planById(sub.plan), left = daysLeft(sub.paid_until), lim = LIMIT[plan.id]!;
+  const pr = q.data?.pricing ?? DEFAULT_PRICING;
+  const plan = planById(sub.plan, pr), left = daysLeft(sub.paid_until), lim = LIMIT[plan.id]!;
+  const maxAccounts = plan.id === "esencial" ? 0 : (q.data?.maxAccounts ?? lim.cuentas);
+  const mods = q.data?.modules, pack = packApplies(mods, pr);
   const mode = normalizeMode(sub.plan, sub.site_mode), bonus = !!sub.landing_bonus && mode === "full";
-  const features = planFeatures(sub.plan, mode);
+  const features = planFeatures(sub.plan, mode, pr);
   const ask = (name: string) => window.open(`https://api.whatsapp.com/send?phone=573022525442&text=${encodeURIComponent(`Hola, quiero cambiar el plan de Happy Wok a ${name}.`)}`, "_blank");
-  const options = PLANS.filter((p) => !p.soon);
-  const ar = PLANS.find((p) => p.soon);
+  const options = pr.plans.filter((p) => !p.soon);
+  const ar = pr.plans.find((p) => p.soon);
   return (
     <section className="space-y-4 rounded-b-2xl rounded-tr-2xl border bg-card/40 p-3 sm:p-4">
       <div className="flex items-start justify-between gap-3 px-2 pt-1">
@@ -64,7 +67,7 @@ export function SubscriptionPanel({ onRenew }: { onRenew?: () => void }) {
         <div className={`${pc} flex flex-wrap justify-between gap-4 p-5`}>
           <div>
             <p className="text-sm text-muted-foreground">Plan actual</p>
-            <h3 className="text-2xl normal-case tracking-normal">{planLabel(sub.plan, mode)}</h3>
+            <h3 className="text-2xl normal-case tracking-normal">{planLabel(sub.plan, mode, pr)}</h3>
             <p className="text-sm">{DESC[plan.id]}</p>
             <p className="mt-1 text-sm">Modalidad: <b>{SITE_MODE_LABEL[mode]}</b></p>
             <div className="mt-2 flex flex-wrap gap-2">
@@ -74,15 +77,15 @@ export function SubscriptionPanel({ onRenew }: { onRenew?: () => void }) {
           </div>
           <div className="text-right">
             <p className="text-sm uppercase text-muted-foreground">Plan</p>
-            <p><span className="text-3xl font-bold text-[var(--amber)]" style={head}>{fmt(annualPrice(sub.plan, mode, bonus))}</span> <span className="text-sm">/ año</span></p>
-            {bonus && <p className="text-sm text-muted-foreground line-through">{fmt(annualPrice(sub.plan, mode))} / año</p>}
+            <p><span className="text-3xl font-bold text-[var(--amber)]" style={head}>{fmt(annualPrice(sub.plan, mode, bonus, pr))}</span> <span className="text-sm">/ año</span></p>
+            {bonus && <p className="text-sm text-muted-foreground line-through">{fmt(annualPrice(sub.plan, mode, false, pr))} / año</p>}
             {plan.monthly > 0 && <p className="text-sm font-semibold">+ {fmt(plan.monthly)} / mes servidor y mantenimiento</p>}
-            {modulesMonthly(q.data?.modules) > 0 && <p className="text-sm font-semibold">+ {fmt(modulesMonthly(q.data?.modules))} / mes módulos: {MODULE_INFO.filter((m) => q.data?.modules?.[m.key]).map((m) => `${m.name} ${fmt(MODULE_PRICES[m.key])}`).join(" · ")}</p>}
+            {modulesMonthly(mods, pr) > 0 && <p className="text-sm font-semibold">+ {fmt(modulesMonthly(mods, pr))} / mes módulos: {[...(pack ? [`${pr.pack.name} ${fmt(pr.pack.price)}`] : []), ...MODULE_INFO.filter((m) => mods?.[m.key] && !(pack && pr.pack.modules.includes(m.key))).map((m) => `${m.name} ${fmt(pr.modules[m.key].price)}`)].join(" · ")}</p>}
           </div>
         </div>
         <div className={`${pc} space-y-3 p-5`}>
           <p className="text-sm text-muted-foreground">Consumo del plan</p>
-          <Bar label="Cuentas" used={q.data?.cuentas ?? 0} max={lim.cuentas} />
+          <Bar label="Cuentas" used={q.data?.cuentas ?? 0} max={maxAccounts} />
           <Bar label="Platos en la carta" used={MENU.reduce((n, c) => n + c.items.length, 0)} max={MENU.reduce((n, c) => n + c.items.length, 0)} />
           <Bar label="Sedes" used={1} max={lim.sedes} />
         </div>
@@ -101,7 +104,7 @@ export function SubscriptionPanel({ onRenew }: { onRenew?: () => void }) {
       <div className="grid gap-4 md:grid-cols-3">
         {options.map((p) => {
           const on = p.id === plan.id;
-          const higher = PLANS.indexOf(p) > PLANS.indexOf(plan);
+          const higher = pr.plans.findIndex((x) => x.id === p.id) > pr.plans.findIndex((x) => x.id === plan.id);
           return (
             <div key={p.id} className={`${pc} flex flex-col p-6 ${on ? "border-2 border-primary shadow-[0_0_30px_-12px_var(--primary)]" : ""}`}>
               {on && <span className="mb-2 self-start rounded-md bg-primary/20 px-2.5 py-0.5 text-sm font-semibold text-[var(--amber)]">Plan actual</span>}
@@ -173,11 +176,12 @@ export function PaymentsPanel() {
   if (q.isLoading) return <section className={box}>Cargando…</section>;
   if (q.isError) return <section className={box}>No se pudieron cargar los pagos. <button onClick={() => q.refetch()}>Reintentar</button></section>;
   if (!sub) return <section className={box}>No hay una suscripción registrada.</section>;
-  const plan = planById(sub.plan);
-  const label = planLabel(sub.plan, normalizeMode(sub.plan, sub.site_mode));
+  const pr = q.data?.pricing ?? DEFAULT_PRICING;
+  const plan = planById(sub.plan, pr);
+  const label = planLabel(sub.plan, normalizeMode(sub.plan, sub.site_mode), pr);
   const left = daysLeft(sub.paid_until);
-  const monthly = monthlyAmount(sub.plan, 0, modulesMonthly(q.data?.modules));
-  const amountFor = (k: PeriodKind) => periodAmount(k, monthly);
+  const monthly = monthlyAmount(sub.plan, 0, modulesMonthly(q.data?.modules, pr), pr);
+  const amountFor = (k: PeriodKind) => periodAmount(k, monthly, pr);
   const val = (p: any, k: SortKey) => k === "date" ? (p.paid_at ?? p.created_at) : k === "period" ? (p.period_start ?? "") : k === "amount" ? p.amount : String(p[k] ?? "");
   const list = [...(q.data?.payments ?? [])].sort((a: any, b: any) => { const x = val(a, sort.k), y = val(b, sort.k); return (x < y ? -1 : x > y ? 1 : 0) * (sort.asc ? 1 : -1); });
   const methods = [
@@ -218,7 +222,7 @@ export function PaymentsPanel() {
               <span className="text-sm leading-tight text-muted-foreground">días<br />restantes</span>
             </div>
           </div>
-          {needsReminder(sub.paid_until) && (
+          {needsReminder(sub.paid_until, undefined, pr) && (
             <div className="flex items-center gap-3 rounded-lg border border-[color-mix(in_oklab,var(--gold)_55%,transparent)] bg-[color-mix(in_oklab,var(--gold)_14%,transparent)] px-4 py-3 text-sm font-semibold text-[var(--amber)] sm:text-base">
               <AlertTriangle size={22} className="shrink-0" />
               {left >= 0 ? `Tu mensualidad vence en ${left} día${left === 1 ? "" : "s"}. Renueva para no perder el acceso.` : "Tu mensualidad está vencida. Renueva para no perder el acceso."}
@@ -226,10 +230,10 @@ export function PaymentsPanel() {
           )}
           <div className="grid gap-2">
             <Option k="month" title="1 mes" price={amountFor("month")} />
-            <Option k="semester" title="6 meses" price={amountFor("semester")} sub={`${PERIODS.semester.discount}% de descuento`} />
-            <Option k="year" title="12 meses" price={amountFor("year")} sub={`${PERIODS.year.discount}% de descuento`} />
+            <Option k="semester" title="6 meses" price={amountFor("semester")} sub={`${periodDiscount("semester", pr)}% de descuento`} />
+            <Option k="year" title="12 meses" price={amountFor("year")} sub={`${periodDiscount("year", pr)}% de descuento`} />
           </div>
-          {modulesMonthly(q.data?.modules) > 0 && <p className="text-sm text-muted-foreground">Incluye {fmt(planById(sub.plan).monthly)} del plan + {fmt(modulesMonthly(q.data?.modules))} de módulos ({MODULE_INFO.filter((m) => q.data?.modules?.[m.key]).map((m) => m.name).join(", ")}).</p>}
+          {modulesMonthly(q.data?.modules, pr) > 0 && <p className="text-sm text-muted-foreground">Incluye {fmt(plan.monthly)} del plan + {fmt(modulesMonthly(q.data?.modules, pr))} de módulos ({MODULE_INFO.filter((m) => q.data?.modules?.[m.key]).map((m) => m.name).join(", ")}).</p>}
           <button className="flex w-full items-center justify-between rounded-xl bg-primary px-4 py-3.5 text-base font-semibold text-primary-foreground transition hover:brightness-110 disabled:opacity-60 sm:px-6 sm:text-lg" disabled={pay.isPending || !q.data?.wompiReady} onClick={() => pay.mutate("wompi")}>
             <span className="mx-auto flex items-center gap-3"><CreditCard size={22} className="shrink-0" />{q.data?.wompiReady ? "Pagar con Wompi" : "Wompi pendiente de activación"}</span><ChevronRight size={22} />
           </button>

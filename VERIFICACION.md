@@ -41,6 +41,11 @@
 - Conector probado con impresoras de red simuladas: 7 tickets correctos (2 comandas en la impresora de cocina; comprobantes, despacho, liquidación y cierre en la de caja), con corte y apertura de cajón. Rechaza sitios no autorizados.
 - Pendiente de probar en el sitio real: el `.exe` en un Windows con la impresora térmica del cliente.
 
+## v5.1 · Planes y precios · Comprobado
+- 108 pruebas automáticas (+ valores de fábrica, datos inválidos, cobro con precios guardados, paquete, avisos e historial). TypeScript y compilación sin errores.
+- `update.sql` dos veces sobre la base con collations mezcladas (`pricing_log.changed_by` queda igual a `accounts.id`) y `schema.sql`/`import.sql` en bases nuevas.
+- Navegador (WebKit): cambiar mensualidad de Pro, precio del paquete y descuento anual; Pagos muestra $200.000/mes y $1.920.000 por 12 meses; un pago por Nequi queda registrado por $1.920.000; Suscripción y Módulos con los valores nuevos; historial; restaurar valores de fábrica. Sin desborde a 1280, 360 y 390 px.
+
 ## v5.0 · Fase 3 · Facturación electrónica · Comprobado
 - 101 pruebas automáticas (+ impuesto incluido y totales, documento para Factus, cliente con NIT/CC, nota crédito, resolución y avisos, bloque del comprobante con CUFE y QR en ESC/POS y navegador, cifrado de credenciales). TypeScript y compilación sin errores.
 - `update.sql` dos veces sobre la base de prueba y `schema.sql`/`import.sql` en bases nuevas; `einvoices` con la collation de `receipts`.

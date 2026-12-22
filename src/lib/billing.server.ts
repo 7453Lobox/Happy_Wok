@@ -1,6 +1,14 @@
 import { database, rows } from './db.server';
-import { addMonths, extendPaidUntil } from './billing';
+import { addMonths, extendPaidUntil, normalizePricing, type Pricing } from './billing';
 import type { Payment, Subscription } from './billing.types';
+
+/** Prices in force: what the SuperAdmin saved in «Planes y precios», over the factory values. */
+export async function readPricing(conn: Parameters<typeof rows>[0] = database()): Promise<Pricing> {
+  try {
+    const [r] = await rows<{ value: string | null }>(conn, "SELECT value FROM site_settings WHERE `key`='pricing'");
+    return normalizePricing(r?.value ? JSON.parse(r.value) : null);
+  } catch { return normalizePricing(null); }
+}
 
 export async function sha256Hex(value: string) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));

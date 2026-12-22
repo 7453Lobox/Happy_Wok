@@ -19,6 +19,13 @@ Suscripción y Pagos funcionan igual que en Cuadrados. **`database/import.sql` c
 ### Fotos
 Solo hay 4 fotos reales (bowl con queso, ejecutivo con crocante, bowl con carne y fachada). Los platos sin foto usan ilustraciones de la marca por categoría. Sube las fotos reales desde **Editar menú → Editar → Subir foto**.
 
+## Novedades v5.1 · Super Admin «Planes y precios»
+- Nueva tarjeta en Super Admin para editar sin tocar código: planes (nombre, nombre Full, anual sin landing, valor de la landing, mensualidad, nota, características, próximamente), módulos (precio, descripción, planes donde se ofrece, próximamente), paquete (nombre, precio, módulos), descuentos de 6 y 12 meses, sede adicional y días de aviso.
+- Un solo origen de precios: Suscripción, Pagos, Módulos y el cobro en el servidor (Wompi y transferencias) usan lo guardado en `site_settings.pricing`. Sin nada guardado se usan los valores de fábrica. Los cambios aplican a los pagos siguientes.
+- Vista previa, avisos (paquete más caro que sus módulos, módulo sin plan), confirmación con lo que cambia, «Restaurar valores de fábrica» e historial de los últimos 50 cambios (tabla `pricing_log`).
+- El paquete se cobra como paquete cuando están activos todos sus módulos. Un módulo «Próximamente» o no incluido en el plan no se puede activar.
+- Suscripción muestra el límite real de cuentas (suma de «Cuentas por rol»).
+
 ## Novedades v5.0 · Fase 3: Facturación electrónica (módulo)
 - Módulo «Facturación electrónica» (necesita Caja), con proveedor tecnológico **Factus** (Alegra y Siigo: próximamente). Happy Wok no habla con la DIAN: Factus numera, firma, reporta y devuelve número, CUFE y QR.
 - **Super Admin → Facturación electrónica**: ambiente (pruebas o producción), credenciales del proveedor (cifradas con `FE_SECRET_KEY`, nunca se vuelven a mostrar), «Probar conexión» que trae los rangos de numeración, resolución DIAN, emisor (razón social, NIT) e impuesto al consumo (8 % incluido en los precios por defecto). Avisa si quedan pocos números o la resolución está por vencer.
@@ -123,15 +130,15 @@ Todo se activa por restaurante en **Super Admin → Módulos contratados**. Sin 
 - **Planes nuevos:** Digital Esencial $1.150.000/año · Pro Autogestionable $1.500.000/año + $90.000/mes · Multi-Sedes $2.150.000/año + $650.000 y $90.000/mes por sede adicional. Pro y Multi incluyen la landing principal.
 - Las imágenes hiperrealistas de categorías, platos y el paso 01 se agregan cuando estén generadas (prompts en el documento compartido).
 
-## Actualizar el VPS a v5.0 (sin tocar nginx ni otros sitios)
+## Actualizar el VPS a v5.1 (sin tocar nginx ni otros sitios)
 La app sigue en el puerto 3005 con la plantilla `node-3005`. No cambies nginx ni uses `fuser`.
 Sube el ZIP a `/root/` y ejecuta los pasos por consola. Cada comprobación se detiene si algo no quedó bien: no sigas si una falla.
 
 ```bash
 # 1) Descomprimir en una carpeta temporal y comprobar que es la versión nueva
 rm -rf /root/happywok-new && mkdir -p /root/happywok-new
-unzip -q -o /root/happy-wok-hestia_v5.0.zip -d /root/happywok-new
-ls /root/happywok-new/happy-wok/src/lib/einvoice.server.ts   # si no existe, el ZIP no es el correcto
+unzip -q -o /root/happy-wok-hestia_v5.1.zip -d /root/happywok-new
+ls /root/happywok-new/happy-wok/src/components/admin/PricingPanel.tsx   # si no existe, el ZIP no es el correcto
 
 # 2) Copiar sobre la app y comprobar la copia
 cd /home/xatrix/web/happywok.xatrix.co/private/happy-wok    # siempre volver a entrar
@@ -139,10 +146,10 @@ cp -a /root/happywok-new/happy-wok/. .
 grep -c "queueInvoice" src/lib/pos.server.ts               # debe ser mayor que 0
 
 # 3) Respaldo, base de datos, dependencias, pruebas y compilación
-mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v5.0.sql
+mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v5.1.sql
 mariadb xatrix_happytrix_db < database/update.sql
 mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM user_roles LIKE 'role'"   # debe incluir 'mesero'
-mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM accounts LIKE 'display_name'; SHOW TABLES LIKE 'kitchen_alerts'; SHOW TABLES LIKE 'einvoices'"   # deben aparecer los tres
+mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM accounts LIKE 'display_name'; SHOW TABLES LIKE 'kitchen_alerts'; SHOW TABLES LIKE 'einvoices'; SHOW TABLES LIKE 'pricing_log'"   # deben aparecer los cuatro
 grep -q '^FE_SECRET_KEY=.\{32,\}' .env || echo "FE_SECRET_KEY=$(openssl rand -hex 32)" >> .env   # solo la crea si falta; no la cambies después
 npm install --legacy-peer-deps
 npm run test

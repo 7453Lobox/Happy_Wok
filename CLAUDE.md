@@ -12,13 +12,13 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Carpeta: `/home/xatrix/web/happywok.xatrix.co/private/happy-wok`.
 - Base de datos: MariaDB 11.4, `xatrix_happytrix_db`.
 - Otros sitios en el mismo VPS: Cuadrados Burger :3000, Garden House :3001, menuyapp :3002, mjautopartes :3007.
-- Versión en producción: **v3.2** (el intento de subir v4 no copió los archivos). En GitHub (`main`) está la v5.0 (Fase 3 facturación electrónica); ZIP `happy-wok-hestia_v5.0.zip` generado, pendiente de desplegar con los pasos del README.
+- Versión en producción: **v3.2** (el intento de subir v4 no copió los archivos). En GitHub (`main`) está la v5.1 (Fase 3 facturación electrónica + Planes y precios); ZIP `happy-wok-hestia_v5.1.zip` generado, pendiente de desplegar con los pasos del README.
 
 ## Stack
 - TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
 - GSAP (animaciones de scroll: Parallax, Reveal, Pinned, Expand, Horizontal), zod, bcryptjs, jspdf, qrcode.
 - Réplica adaptada de "Cuadrados Burger".
-- Comandos: `npm install --legacy-peer-deps`, `npm run test` (101 pruebas en v5.0; 69 en v3.2), `npm run build`, `npm run account`.
+- Comandos: `npm install --legacy-peer-deps`, `npm run test` (108 pruebas en v5.1; 69 en v3.2), `npm run build`, `npm run account`.
 - Conector de impresoras para Windows en `connector/` (se compila con `connector/build.sh`; genera `public/downloads/Conector-Impresoras-HappyWok.zip`, que sí va en git porque el panel lo ofrece).
 
 ## Funcionalidad
@@ -40,7 +40,7 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
   - Pendiente: validar contra el sandbox real de Factus (claves exactas del QR y formato de errores).
   - En código de cliente usar `uid()` de `src/lib/uid.ts`, no `crypto.randomUUID` (no existe sin https, por ejemplo al probar en la red local).
 
-## Precios vigentes (fuente: `src/lib/billing.ts`)
+## Precios vigentes (valores de fábrica en `src/lib/billing.ts`; desde v5.1 el SuperAdmin los edita en «Planes y precios», guardados en `site_settings.pricing`, historial en `pricing_log`; servidor: `readPricing` en `billing.server.ts`)
 - Digital Esencial: $1.150.000/año, menú O landing, sin mensualidad.
 - Pro Autogestionable Full: con landing $2.150.000/año + $70.000/mes; sin landing $1.500.000/año + $70.000/mes. El SuperAdmin puede regalar la landing.
 - Multi-Sedes & Cadenas: con landing $2.650.000/año + $90.000/mes; sin landing $2.150.000/año + $90.000/mes. Sede adicional: + $650.000 y $90.000/mes.
@@ -83,8 +83,8 @@ systemctl restart happywok.service
 ## Pendientes conocidos
 - Probar el conector de impresoras (.exe) en el PC de caja con la impresora real del cliente (modelo aún desconocido).
 - Revisar el responsive en móviles.
-- Desplegar v5.0 en el VPS con los pasos del README (verifican la copia antes de seguir).
-- Super Admin «Planes y precios» editables: plan propuesto, esperando respuestas del usuario.
+- Desplegar v5.1 en el VPS con los pasos del README (verifican la copia antes de seguir).
+- Definir los planes con los módulos nuevos y sus precios (se cargan en «Planes y precios»).
 - Fase 3: hecha con Factus; falta probar con credenciales del sandbox real e implementar Alegra y Siigo.
 - Nueva propuesta comercial en PDF con precios vigentes, página de módulos, comparación con Fudo y validez de 7 días.
 - Del README: 2FA para "Borrar todos los pedidos", límite de peticiones (configurar en Cloudflare/Hestia), fechas reales de suscripción y credenciales Wompi.

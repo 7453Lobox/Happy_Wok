@@ -205,6 +205,15 @@ CREATE TABLE IF NOT EXISTS einvoices (
   UNIQUE KEY uq_einvoices_receipt (receipt_id),
   INDEX idx_einvoices_due (status, next_try_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS pricing_log (
+  id CHAR(36) PRIMARY KEY,
+  changed_by CHAR(36) NOT NULL,
+  changed_at DATETIME(3) NOT NULL,
+  before_json MEDIUMTEXT NOT NULL,
+  after_json MEDIUMTEXT NOT NULL,
+  INDEX idx_pricing_log (changed_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS courier_settlements (
   id CHAR(36) PRIMARY KEY,
   courier_id CHAR(36) NOT NULL,
