@@ -6,7 +6,7 @@ import { MENU } from '@/data/menu';
 import type { MenuRow } from './menu-merge';
 
 const pass = z.string().min(8, WEAK_PASSWORD_MSG).max(72).refine(p => new TextEncoder().encode(p).length<=72 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p) && /[^a-zA-Z0-9]/.test(p), WEAK_PASSWORD_MSG);
-const roleSchema = z.enum(['owner','admin','staff','caja','cocina','domiciliario']);
+const roleSchema = z.enum(['owner','admin','staff','caja','cocina','domiciliario','mesero']);
 const menuSchema = z.object({ id: z.string().regex(/^[a-zA-Z0-9_-]+$/).max(100), category_id: z.string().refine(id => MENU.some(c => c.id === id)), name: z.string().trim().min(1).max(80), price: z.number().int().min(0).max(2000000), price_large: z.number().int().min(0).max(2000000).nullable(), cost: z.number().int().min(0).max(2000000).nullable(), cost_large: z.number().int().min(0).max(2000000).nullable(), description: z.string().max(400).nullable(), tag: z.string().max(30).nullable(), serves: z.string().max(30).nullable(), img: z.string().max(2000000).nullable().refine(v => !v || /^https:\/\//.test(v) || /^\/assets\/[a-zA-Z0-9_./-]+$/.test(v) || /^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/=]+$/.test(v)), visible: z.boolean(), sold_out: z.boolean(), deleted: z.boolean(), is_custom: z.boolean(), sort: z.number().int() });
 type Member = { id: string; email: string; role: TeamRole; lastSignIn: string | null; password_hash: string | null; session_version: number };
 const COOKIE = 'hw_session';

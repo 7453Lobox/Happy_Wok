@@ -2,7 +2,7 @@
 CREATE TABLE IF NOT EXISTS app_lock (id INT PRIMARY KEY) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 INSERT IGNORE INTO app_lock VALUES (1);
 CREATE TABLE IF NOT EXISTS accounts (id CHAR(36) PRIMARY KEY, email VARCHAR(255) NOT NULL UNIQUE, password_hash VARCHAR(255) NULL, session_version INT NOT NULL DEFAULT 0, last_sign_in DATETIME NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-CREATE TABLE IF NOT EXISTS user_roles (user_id CHAR(36) PRIMARY KEY, role ENUM('superadmin','owner','admin','staff','caja','cocina','domiciliario') NOT NULL, FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS user_roles (user_id CHAR(36) PRIMARY KEY, role ENUM('superadmin','owner','admin','staff','caja','cocina','domiciliario','mesero') NOT NULL, FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS sessions (token_hash CHAR(64) PRIMARY KEY, user_id CHAR(36) NOT NULL, version INT NOT NULL, expires_at DATETIME NOT NULL, FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE, INDEX (expires_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS password_resets (token_hash CHAR(64) PRIMARY KEY, user_id CHAR(36) NOT NULL, expires_at DATETIME NOT NULL, FOREIGN KEY (user_id) REFERENCES accounts(id) ON DELETE CASCADE) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS menu_items (id VARCHAR(100) PRIMARY KEY, category_id VARCHAR(80) NOT NULL, name VARCHAR(80) NOT NULL, price INT UNSIGNED NOT NULL, price_large INT UNSIGNED NULL, cost INT UNSIGNED NULL, cost_large INT UNSIGNED NULL, description VARCHAR(400) NULL, tag VARCHAR(30) NULL, serves VARCHAR(30) NULL, img MEDIUMTEXT NULL, visible BOOLEAN NOT NULL DEFAULT TRUE, sold_out BOOLEAN NOT NULL DEFAULT FALSE, deleted BOOLEAN NOT NULL DEFAULT FALSE, is_custom BOOLEAN NOT NULL DEFAULT FALSE, sort INT NOT NULL DEFAULT 0) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -39,6 +39,13 @@ CREATE TABLE IF NOT EXISTS orders (
   delivered_at DATETIME(3) NULL,
   receipt_id CHAR(36) NULL,
   cancel_reason VARCHAR(160) NOT NULL DEFAULT '',
+  tab_id CHAR(36) NULL,
+  round_no TINYINT UNSIGNED NULL,
+  source ENUM('web','mesero') NOT NULL DEFAULT 'web',
+  waiter_id CHAR(36) NULL,
+  served_at DATETIME(3) NULL,
+  comanda_printed_at DATETIME(3) NULL,
+  INDEX idx_orders_tab (tab_id),
   INDEX idx_orders_kitchen (kitchen),
   INDEX idx_orders_created (created_at),
   INDEX idx_orders_demo (is_demo),
@@ -122,7 +129,10 @@ CREATE TABLE IF NOT EXISTS receipts (
   voided_at DATETIME(3) NULL,
   voided_by CHAR(36) NULL,
   void_reason VARCHAR(160) NOT NULL DEFAULT '',
+  tab_id CHAR(36) NULL,
+  items_json TEXT NULL,
   UNIQUE KEY uq_receipt_number (prefix, number),
+  INDEX idx_receipts_tab (tab_id),
   INDEX idx_receipts_session (session_id),
   INDEX idx_receipts_order (order_id),
   INDEX idx_receipts_created (created_at)
@@ -139,6 +149,19 @@ CREATE TABLE IF NOT EXISTS receipt_payments (
   settlement_id CHAR(36) NULL,
   FOREIGN KEY (receipt_id) REFERENCES receipts(id) ON DELETE CASCADE,
   INDEX idx_rp_courier (courier_id, settlement_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS table_tabs (
+  id CHAR(36) PRIMARY KEY,
+  table_number VARCHAR(10) NOT NULL,
+  open_key VARCHAR(10) NULL,
+  waiter_id CHAR(36) NULL,
+  guests TINYINT UNSIGNED NULL,
+  status ENUM('open','bill','closed','cancelled','merged') NOT NULL DEFAULT 'open',
+  opened_at DATETIME(3) NOT NULL,
+  bill_at DATETIME(3) NULL,
+  closed_at DATETIME(3) NULL,
+  UNIQUE KEY uq_tabs_open (open_key),
+  INDEX idx_tabs_status (status, opened_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS courier_settlements (
   id CHAR(36) PRIMARY KEY,

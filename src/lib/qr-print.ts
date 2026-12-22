@@ -3,6 +3,7 @@
  * the PDF (US Letter landscape, two cards per sheet) and the ZIP with one sheet per pair of tables.
  */
 import QRCode from "qrcode";
+import { tableUrl } from "./qr-url";
 
 export type CardOptions = {
   url: string;
@@ -87,7 +88,7 @@ export async function renderCard(o: CardOptions): Promise<HTMLCanvasElement> {
   const qr = document.createElement("canvas");
   const [logo] = await Promise.all([
     loadImage(o.logo).catch(() => null),
-    QRCode.toCanvas(qr, o.url, { errorCorrectionLevel: "M", margin: 0, width: 1200, color: { dark: o.color, light: "#ffffff" } }),
+    QRCode.toCanvas(qr, o.table != null ? tableUrl(o.url, o.table) : o.url, { errorCorrectionLevel: "M", margin: 0, width: 1200, color: { dark: o.color, light: "#ffffff" } }),
   ]);
   const c = document.createElement("canvas");
   c.width = W; c.height = H;

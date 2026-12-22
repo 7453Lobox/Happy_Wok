@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Download, Printer, RefreshCw, Save, Search } from "lucide-react";
+import { Download, Plus, Printer, RefreshCw, Save, Search, Trash2 } from "lucide-react";
 import { DEFAULT_POS, type PosSettings } from "@/lib/pos";
+import { MAX_TABLE, MAX_ZONES, tableList, zonesError } from "@/lib/mesas";
 import { connectorStatus, listSystemPrinters, loadPrinters, printTicket, ROLE_NAME, savePrinters, type ConnectorStatus, type PrinterConfig, type PrinterRole, type PrinterTarget } from "@/lib/printing";
 import { testTicket } from "@/lib/tickets";
 import { POS_SETTINGS_KEY, usePosCall, usePosSettings } from "./shared";
@@ -68,10 +69,36 @@ export function PosSettingsPanel() {
           </div>
           <span className="text-xs text-muted-foreground">Hasta 3. El cliente también puede escribir otro valor o no dejar propina.</span>
         </div>
-        <button className="btn-fire !py-2.5" disabled={save.isPending || !p.tipOptions.length} onClick={() => save.mutate()}><Save size={16} /> Guardar ajustes</button>
+        {modules?.mesero && <TablesEditor p={p} set={set} />}
+        <button className="btn-fire !py-2.5" disabled={save.isPending || !p.tipOptions.length || (!!modules?.mesero && !!zonesError(p.tableZones))} onClick={() => save.mutate()}><Save size={16} /> Guardar ajustes</button>
       </div>
       <PrintersCard />
     </section>
+  );
+}
+
+/** Mesero: dining-room zones with their table numbers (the waiter's map). */
+function TablesEditor({ p, set }: { p: PosSettings; set: <K extends keyof PosSettings>(k: K, v: PosSettings[K]) => void }) {
+  const zones = p.tableZones;
+  const error = zonesError(zones);
+  const num = (v: string) => Math.min(MAX_TABLE, Number(v.replace(/\D/g, "")) || 0);
+  const update = (i: number, patch: Partial<(typeof zones)[number]>) => set("tableZones", zones.map((z, k) => (k === i ? { ...z, ...patch } : z)));
+  const last = zones.reduce((m, z) => Math.max(m, z.to), 0);
+  return (
+    <div className="space-y-2 rounded-xl border p-3">
+      <p className="text-sm font-semibold">Mesas (módulo Mesero)</p>
+      <p className="text-xs text-muted-foreground">Zonas del local y el número de sus mesas. Así se arma el mapa del mesero. Usa los mismos números de los QR de mesa.</p>
+      {zones.map((z, i) => (
+        <div key={i} className="flex flex-wrap items-center gap-2">
+          <input aria-label="Nombre de la zona" className="adm-field !w-auto min-w-0 flex-1" placeholder="Salón" maxLength={20} value={z.name} onChange={(e) => update(i, { name: e.target.value })} />
+          <label className="inline-flex items-center gap-1 text-sm">Mesas <input aria-label="Primera mesa" className="adm-field !w-16 text-center" inputMode="numeric" value={z.from || ""} onChange={(e) => update(i, { from: num(e.target.value) })} /></label>
+          <label className="inline-flex items-center gap-1 text-sm">a <input aria-label="Última mesa" className="adm-field !w-16 text-center" inputMode="numeric" value={z.to || ""} onChange={(e) => update(i, { to: num(e.target.value) })} /></label>
+          {zones.length > 1 && <button type="button" className="icon-btn" aria-label="Quitar zona" onClick={() => set("tableZones", zones.filter((_, k) => k !== i))}><Trash2 size={16} /></button>}
+        </div>
+      ))}
+      {zones.length < MAX_ZONES && last < MAX_TABLE && <button type="button" className="inline-flex items-center gap-1.5 text-sm font-semibold text-primary" onClick={() => set("tableZones", [...zones, { name: "", from: last + 1, to: Math.min(MAX_TABLE, last + 6) }])}><Plus size={15} /> Agregar zona</button>}
+      <p className={`text-xs ${error ? "text-destructive" : "text-muted-foreground"}`}>{error ?? `${tableList(zones).length} mesas en total.`}</p>
+    </div>
   );
 }
 

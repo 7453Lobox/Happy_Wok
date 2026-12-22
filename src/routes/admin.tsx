@@ -2,15 +2,16 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Bike, ChefHat, CheckCircle2, CookingPot, Settings2, Wallet, ExternalLink, LayoutDashboard, LayoutGrid, List, LogOut, Menu as MenuIcon, Moon, Pencil, Plus, Search, Sun, Trash2, UtensilsCrossed, X } from "lucide-react";
+import { AlertTriangle, Armchair, Bike, ChefHat, CheckCircle2, CookingPot, Settings2, Wallet, ExternalLink, LayoutDashboard, LayoutGrid, List, LogOut, Menu as MenuIcon, Moon, Pencil, Plus, Search, Sun, Trash2, UtensilsCrossed, X } from "lucide-react";
 import logo from "@/assets/logo.png";
 import { appClient, adminMenu, saveMenu, deleteMenu, setStock } from "@/lib/app-client";
 import { useServerFn } from "@tanstack/react-start";
 import { getMyRole } from "@/lib/team.functions";
-import { canDeliver, canEditMenu, canSeeDashboard, canSeeTeam, canSetStock, canUseCaja, canUseKitchen, ROLE_LABEL, type TeamRole } from "@/lib/team-rules";
+import { canDeliver, canEditMenu, canSeeDashboard, canSeeTeam, canSetStock, canUseCaja, canUseKitchen, canWait, ROLE_LABEL, type TeamRole } from "@/lib/team-rules";
 import { CajaPanel } from "@/components/admin/pos/CajaPanel";
 import { KitchenPanel } from "@/components/admin/pos/KitchenPanel";
 import { CourierPanel } from "@/components/admin/pos/CourierPanel";
+import { MeseroPanel } from "@/components/admin/pos/MeseroPanel";
 import { PosSettingsPanel } from "@/components/admin/pos/PosSettingsPanel";
 import { usePosSettings } from "@/components/admin/pos/shared";
 import { LoginForm } from "@/components/admin/LoginForm";
@@ -74,7 +75,7 @@ function Admin() {
   useEffect(() => { try { localStorage.setItem("hw-admin-mode", mode); } catch { /* ignore */ } }, [mode]);
 
   const fetchRole = useServerFn(getMyRole);
-  const [tab, setTab] = useState<"dashboard" | "caja" | "cocina" | "entregas" | "menu" | "qr" | "team" | "ajustes" | "me" | "sub" | "pay" | "super">("dashboard");
+  const [tab, setTab] = useState<"dashboard" | "caja" | "mesas" | "cocina" | "entregas" | "menu" | "qr" | "team" | "ajustes" | "me" | "sub" | "pay" | "super">("dashboard");
   const role = useQuery({
     queryKey: ["my-role"],
     queryFn: async () => {
@@ -151,6 +152,7 @@ function Admin() {
   const tabs = ([
     ...(canSeeDashboard(r) ? [["dashboard", "Dashboard"]] : []),
     ...(mods?.caja && canUseCaja(r) ? [["caja", "Caja"]] : []),
+    ...(mods?.caja && mods?.mesero && canWait(r) ? [["mesas", "Mesas"]] : []),
     ...(mods?.caja && screenOn && canUseKitchen(r) ? [["cocina", "Cocina"]] : []),
     ...(mods?.domicilios && canDeliver(r) ? [["entregas", "Mis entregas"]] : []),
     ...(canSetStock(r) ? [["menu", editor ? "Editar menú" : "Disponibilidad"]] : []),
@@ -166,7 +168,7 @@ function Admin() {
   useEffect(() => {
     if (!r || posQ.isLoading) return;
     const keys = tabs.map(([k]) => k);
-    const preferred = r === "domiciliario" ? "entregas" : r === "cocina" ? "cocina" : r === "caja" || r === "staff" ? "caja" : "dashboard";
+    const preferred = r === "mesero" ? "mesas" : r === "domiciliario" ? "entregas" : r === "cocina" ? "cocina" : r === "caja" || r === "staff" ? "caja" : "dashboard";
     if (!landed.current || !keys.includes(tab)) setTab((keys.includes(preferred) ? preferred : keys[0]) as typeof tab);
     landed.current = true;
   }, [r, posQ.isLoading, tabs.map(([k]) => k).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -225,11 +227,12 @@ function Admin() {
         <div className="adm-tabs hidden flex-wrap gap-1 sm:flex">
           {tabs.map(([k, label]) => (
             <button key={k} onClick={() => setTab(k as typeof tab)} className={`inline-flex items-center gap-2 rounded-t-xl px-5 py-2.5 font-semibold ${tab === k ? "bg-primary text-primary-foreground" : "bg-[var(--card2)] text-muted-foreground"}`} style={{ fontFamily: "var(--font-head)" }}>
-              {k === "dashboard" && <LayoutDashboard size={17} />} {k === "caja" && <Wallet size={17} />} {k === "cocina" && <ChefHat size={17} />} {k === "entregas" && <Bike size={17} />} {k === "ajustes" && <Settings2 size={17} />} {k === "menu" && <UtensilsCrossed size={17} />} {label}
+              {k === "dashboard" && <LayoutDashboard size={17} />} {k === "caja" && <Wallet size={17} />} {k === "mesas" && <Armchair size={17} />} {k === "cocina" && <ChefHat size={17} />} {k === "entregas" && <Bike size={17} />} {k === "ajustes" && <Settings2 size={17} />} {k === "menu" && <UtensilsCrossed size={17} />} {label}
             </button>
           ))}
         </div>
         {tab === "caja" && r && mods?.caja && canUseCaja(r) && <CajaPanel role={r} />}
+        {tab === "mesas" && r && mods?.caja && mods?.mesero && canWait(r) && <MeseroPanel role={r} me="" />}
         {tab === "cocina" && r && screenOn && canUseKitchen(r) && <KitchenPanel />}
         {tab === "entregas" && r && mods?.domicilios && canDeliver(r) && <CourierPanel />}
         {tab === "ajustes" && editor && mods?.caja && <PosSettingsPanel />}

@@ -1,8 +1,11 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { PAY_METHODS } from './pos';
+import { MAX_TABLE, zonesError } from './mesas';
+import { lineSchema } from './order';
 
 const uuid = z.string().uuid();
+const tableNo = z.string().trim().regex(/^\d{1,2}$/, 'Número de mesa no válido');
 const payment = z.object({
   method: z.enum(PAY_METHODS),
   amount: z.number().int().positive().max(50_000_000),
@@ -20,6 +23,8 @@ const posSettings = z.object({
   footer: z.string().trim().max(80),
   dispatchTicket: z.boolean(),
   tipOptions: z.array(z.number().int().min(1).max(30)).min(1).max(3),
+  tableZones: z.array(z.object({ name: z.string().trim().max(20), from: z.number().int().min(1).max(MAX_TABLE), to: z.number().int().min(1).max(MAX_TABLE) })).min(1).max(6)
+    .superRefine((zones, ctx) => { const e = zonesError(zones); if (e) ctx.addIssue({ code: z.ZodIssueCode.custom, message: e }); }),
 });
 
 const input = z.discriminatedUnion('action', [
@@ -40,6 +45,19 @@ const input = z.discriminatedUnion('action', [
   z.object({ action: z.literal('settle'), courierId: uuid }),
   z.object({ action: z.literal('openSession'), openingCash: z.number().int().nonnegative() }),
   z.object({ action: z.literal('closeSession'), counted: z.number().int().nonnegative(), notes: z.string().max(200) }),
+  // Mesero
+  z.object({ action: z.literal('tables') }),
+  z.object({ action: z.literal('openTab'), table: tableNo, guests: z.number().int().min(1).max(50).nullable() }),
+  z.object({ action: z.literal('sendRound'), tabId: uuid, token: uuid, lines: z.array(lineSchema).min(1).max(50), notes: z.string().max(200) }),
+  z.object({ action: z.literal('requestBill'), tabId: uuid }),
+  z.object({ action: z.literal('served'), id: uuid }),
+  z.object({ action: z.literal('moveTab'), tabId: uuid, table: tableNo }),
+  z.object({ action: z.literal('releaseTab'), tabId: uuid }),
+  z.object({ action: z.literal('attachToTab'), id: uuid }),
+  z.object({ action: z.literal('claimComanda'), id: uuid }),
+  z.object({ action: z.literal('chargeTab'), tabId: uuid, items: z.array(z.object({ id: uuid, qty: z.number().int().min(1).max(200) })).max(100).optional(),
+    amount: z.number().int().positive().max(50_000_000).optional(), tip: z.number().int().nonnegative().max(10_000_000), payments: z.array(payment).min(1).max(6) }),
+  z.object({ action: z.literal('voidTab'), receiptId: uuid, reason: z.string().max(160) }),
 ]);
 export type PosInput = z.infer<typeof input>;
 
@@ -50,7 +68,7 @@ export const pos = createServerFn({ method: 'POST' })
   })
   .handler(async ({ data }) => {
     const s = await import('./pos.server');
-    const { canUseCaja, canUseKitchen, canDeliver, canVoid, canEditMenu } = s.roles;
+    const { canUseCaja, canUseKitchen, canDeliver, canVoid, canEditMenu, canWait } = s.roles;
     try {
       switch (data.action) {
         case 'settings': return { kind: 'settings' as const, ...(await s.settingsFor(await s.requireActor(() => true))) };
@@ -78,6 +96,22 @@ export const pos = createServerFn({ method: 'POST' })
         case 'settle': { const a = await s.requireActor(canUseCaja); return { kind: 'settle' as const, ...(await s.settle(a, data.courierId)) }; }
         case 'openSession': { const a = await s.requireActor(canUseCaja); return { kind: 'session' as const, session: await s.startSession(a, data.openingCash) }; }
         case 'closeSession': { const a = await s.requireActor(canUseCaja); return { kind: 'closed' as const, ...(await s.closeSession(a, data.counted, data.notes)) }; }
+        default: {
+          const m = await import('./mesas.server');
+          switch (data.action) {
+            case 'tables': { const a = await s.requireActor(canWait); return { kind: 'tables' as const, me: a.id, ...(await m.board()) }; }
+            case 'openTab': { const a = await s.requireActor(canWait); return { kind: 'tab' as const, tab: await m.openTab(a, data.table, data.guests) }; }
+            case 'sendRound': { const a = await s.requireActor(canWait); return { kind: 'tab' as const, tab: await m.sendRound(a, data.tabId, data.token, data.lines, data.notes) }; }
+            case 'requestBill': await s.requireActor(canWait); return { kind: 'tab' as const, tab: await m.requestBill(data.tabId) };
+            case 'served': await s.requireActor(canWait); return { kind: 'tab' as const, tab: await m.served(data.id) };
+            case 'moveTab': await s.requireActor(canWait); return { kind: 'moved' as const, ...(await m.moveTab(data.tabId, data.table)) };
+            case 'releaseTab': await s.requireActor(canWait); return { kind: 'ok' as const, ...(await m.releaseTab(data.tabId)) };
+            case 'attachToTab': await s.requireActor(canUseCaja); return { kind: 'tab' as const, tab: await m.attachToTab(data.id) };
+            case 'claimComanda': await s.requireActor(canUseCaja); return { kind: 'claim' as const, order: await m.claimComanda(data.id) };
+            case 'chargeTab': { const a = await s.requireActor(canUseCaja); return { kind: 'tabCharged' as const, ...(await m.chargeTab(a, data.tabId, { items: data.items, amount: data.amount }, data.tip, data.payments)) }; }
+            case 'voidTab': { const a = await s.requireActor(canVoid); return { kind: 'tab' as const, tab: await m.voidTabReceipt(a, data.receiptId, data.reason) }; }
+          }
+        }
       }
     } catch (e) {
       if (s.isPosError(e)) throw new Error(e.message);

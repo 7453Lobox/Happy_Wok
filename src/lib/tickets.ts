@@ -4,13 +4,17 @@
 import { fmt } from "@/data/menu";
 import { PAY_LABEL, changeFor, KITCHEN_LABEL, type PosSettings, type SessionSummary, PAY_METHODS } from "./pos";
 import type { PosOrder, PosReceipt } from "./pos.server";
+import type { PosTab, TabReceipt } from "./mesas.server";
 
 export type Line =
   | { t: "text"; text: string; align?: "left" | "center" | "right"; bold?: boolean; big?: boolean; small?: boolean }
   | { t: "row"; left: string; right: string; bold?: boolean; big?: boolean }
   | { t: "sep"; char?: string }
   | { t: "feed"; n?: number };
-export type Ticket = { lines: Line[]; cut?: boolean; drawer?: boolean };
+/** logo: print the restaurant logo on top (customer receipts only, never on comandas). */
+export type Ticket = { lines: Line[]; cut?: boolean; drawer?: boolean; logo?: boolean };
+/** 1-bit raster for ESC/POS (GS v 0): bytesPerRow × height, 1 = black dot. */
+export type Raster = { bytesPerRow: number; height: number; data: Uint8Array };
 export type CodePage = "pc850" | "pc858" | "ascii";
 
 const NAME = "HAPPY WOK";
@@ -57,7 +61,7 @@ export function receiptTicket(o: PosOrder, r: PosReceipt, pos: PosSettings, opts
   }
   if (r.tip > 0) lines.push({ t: "text", text: "La propina es voluntaria y es para el equipo.", small: true, align: "center" });
   lines.push({ t: "sep" }, { t: "text", text: pos.footer, align: "center" }, { t: "text", text: "Este documento no es una factura electrónica.", align: "center", small: true }, { t: "feed", n: 2 });
-  return { lines, cut: true, drawer: !!opts.drawer };
+  return { lines, cut: true, drawer: !!opts.drawer, logo: true };
 }
 
 /** Comanda for the kitchen: big, no prices. Deliveries show the address so the bag goes to the right place. */
@@ -66,6 +70,7 @@ export function comandaTicket(o: PosOrder, opts: { reprint?: boolean } = {}): Ti
     { t: "text", text: `COMANDA #${o.code}`, align: "center", bold: true, big: true },
     ...(opts.reprint ? [{ t: "text", text: "REIMPRESIÓN", align: "center", bold: true } as Line] : []),
     { t: "text", text: deliveryLabel(o), align: "center", bold: true, big: true },
+    ...(o.round ? [{ t: "text", text: `RONDA ${o.round}${o.waiter ? ` · ${o.waiter}` : ""}`, align: "center", bold: true } as Line] : []),
     { t: "row", left: "Enviada", right: hour(o.kitchenSentAt ?? new Date().toISOString()) },
     { t: "sep" },
   ];
@@ -139,6 +144,81 @@ export function closeTicket(c: CloseReport, pos: PosSettings): Ticket {
     { t: "feed", n: 3 },
   ];
   return { lines, cut: true };
+}
+
+/** Mesero: every dish of the table, grouped as the customer sees it (rounds merged). */
+function tabLines(tab: PosTab): { name: string; qty: number; total: number; rice: string; side: string }[] {
+  const m = new Map<string, { name: string; qty: number; total: number; rice: string; side: string }>();
+  for (const r of tab.rounds) {
+    if (r.status === "cancelled") continue;
+    for (const i of r.items) {
+      const k = [i.name, i.rice, i.side, i.unit].join("|");
+      const cur = m.get(k);
+      if (cur) { cur.qty += i.qty; cur.total += i.total; } else m.set(k, { name: i.name, qty: i.qty, total: i.total, rice: i.rice, side: i.side });
+    }
+  }
+  return [...m.values()];
+}
+
+/** Precuenta: the bill brought to the table before paying. Not a receipt. */
+export function precuentaTicket(tab: PosTab, pos: PosSettings, tipOptions: number[] = []): Ticket {
+  const lines: Line[] = [...header(pos),
+    { t: "text", text: "PRECUENTA", align: "center", bold: true, big: true },
+    { t: "text", text: `MESA ${tab.table}`, align: "center", bold: true, big: true },
+    { t: "row", left: "Fecha", right: when(new Date().toISOString()) },
+    ...(tab.waiter ? [{ t: "row", left: "Atendió", right: tab.waiter } as Line] : []),
+    { t: "sep" },
+  ];
+  for (const i of tabLines(tab)) {
+    lines.push({ t: "row", left: `${i.qty} x ${i.name}`, right: fmt(i.total) });
+    if (i.rice) lines.push({ t: "text", text: `   Arroz: ${i.rice}`, small: true });
+    if (i.side) lines.push({ t: "text", text: `   Acompañante: ${i.side}`, small: true });
+  }
+  lines.push({ t: "sep" }, { t: "row", left: "SUBTOTAL", right: fmt(tab.subtotal), bold: true, big: true });
+  if (tab.paid > 0) lines.push({ t: "row", left: "Ya pagado", right: fmt(tab.paid) }, { t: "row", left: "SALDO", right: fmt(tab.remaining), bold: true });
+  if (tipOptions.length) {
+    lines.push({ t: "sep", char: "-" }, { t: "text", text: "Propina voluntaria sugerida:", small: true });
+    for (const p of tipOptions) lines.push({ t: "row", left: `   ${p}%`, right: fmt(Math.round((tab.remaining * p) / 100 / 100) * 100) });
+  }
+  lines.push({ t: "sep" }, { t: "text", text: "Este documento no es un comprobante de pago.", align: "center", small: true }, { t: "feed", n: 3 });
+  return { lines, cut: true };
+}
+
+/** Comprobante for a table: the whole bill, or one part when the bill is split. */
+export function tabReceiptTicket(tab: PosTab, r: TabReceipt, pos: PosSettings, opts: { copy?: boolean; drawer?: boolean } = {}): Ticket {
+  const parts = tab.receipts.filter((x) => !x.voided);
+  const partNo = parts.findIndex((x) => x.id === r.id) + 1;
+  const split = !(parts.length === 1 && r.subtotal === tab.subtotal);
+  const lines: Line[] = [...header(pos),
+    { t: "text", text: pos.docLabel.toUpperCase(), align: "center", bold: true },
+    { t: "text", text: `No. ${receiptNo(r)}`, align: "center", bold: true },
+    ...(opts.copy ? [{ t: "text", text: "COPIA", align: "center" } as Line] : []),
+    { t: "row", left: "Fecha", right: when(r.createdAt) },
+    { t: "row", left: "Mesa", right: tab.table },
+    ...(split ? [{ t: "row", left: "Cuenta dividida", right: partNo > 0 ? `Parte ${partNo}` : "Parte" } as Line] : []),
+    ...(r.cashier ? [{ t: "row", left: "Atendió", right: r.cashier } as Line] : []),
+    { t: "sep" },
+  ];
+  if (r.items?.length) {
+    const byId = new Map(tab.rounds.flatMap((o) => o.items).map((i) => [i.id, i]));
+    for (const sel of r.items) {
+      const i = byId.get(sel.id);
+      if (i) lines.push({ t: "row", left: `${sel.qty} x ${i.name}`, right: fmt(i.unit * sel.qty) });
+    }
+  } else if (!split) {
+    for (const i of tabLines(tab)) lines.push({ t: "row", left: `${i.qty} x ${i.name}`, right: fmt(i.total) });
+  } else lines.push({ t: "row", left: `Parte de la cuenta (total mesa ${fmt(tab.subtotal)})`, right: fmt(r.subtotal) });
+  lines.push({ t: "sep" }, { t: "row", left: "Subtotal", right: fmt(r.subtotal) });
+  if (r.tip > 0) lines.push({ t: "row", left: "Propina voluntaria", right: fmt(r.tip) });
+  lines.push({ t: "row", left: "TOTAL", right: fmt(r.total), bold: true, big: true }, { t: "sep", char: "-" });
+  for (const p of r.payments) {
+    lines.push({ t: "row", left: `${PAY_LABEL[p.method]}${p.reference ? ` (${p.reference})` : ""}`, right: fmt(p.amount) });
+    if (p.method === "efectivo" && p.cashReceived != null) lines.push({ t: "row", left: "   Recibido", right: fmt(p.cashReceived) }, { t: "row", left: "   Cambio", right: fmt(changeFor(p)) });
+  }
+  if (split && tab.remaining > 0) lines.push({ t: "row", left: "Saldo pendiente de la mesa", right: fmt(tab.remaining) });
+  if (r.tip > 0) lines.push({ t: "text", text: "La propina es voluntaria y es para el equipo.", small: true, align: "center" });
+  lines.push({ t: "sep" }, { t: "text", text: pos.footer, align: "center" }, { t: "text", text: "Este documento no es una factura electrónica.", align: "center", small: true }, { t: "feed", n: 2 });
+  return { lines, cut: true, drawer: !!opts.drawer, logo: true };
 }
 
 export function settlementTicket(courier: string, amount: number, deliveries: number, at: string, pos: PosSettings): Ticket {
@@ -224,10 +304,16 @@ function encode(text: string, cp: CodePage): number[] {
 }
 const ESC = 0x1b, GS = 0x1d;
 /** ESC/POS bytes. Paper width in characters: 48 for 80 mm, 32 for 58 mm. */
-export function toEscPos(t: Ticket, opts: { width: number; codePage: CodePage; cut: boolean; drawer: boolean }): Uint8Array {
+export function toEscPos(t: Ticket, opts: { width: number; codePage: CodePage; cut: boolean; drawer: boolean; logo?: Raster | null | undefined }): Uint8Array {
   const b: number[] = [ESC, 0x40];
   if (opts.codePage !== "ascii") b.push(ESC, 0x74, opts.codePage === "pc858" ? 19 : 2);
   if (opts.drawer && t.drawer) b.push(ESC, 0x70, 0, 25, 250);
+  if (t.logo && opts.logo) {
+    const { bytesPerRow: x, height: y, data } = opts.logo;
+    b.push(ESC, 0x61, 1, GS, 0x76, 0x30, 0, x & 0xff, x >> 8, y & 0xff, y >> 8);
+    for (const v of data) b.push(v);
+    b.push(0x0a);
+  }
   let align = -1, bold = -1, big = -1;
   for (const l of layout(t, opts.width)) {
     const a = l.align === "center" ? 1 : l.align === "right" ? 2 : 0;
@@ -243,14 +329,15 @@ export function toEscPos(t: Ticket, opts: { width: number; codePage: CodePage; c
 
 /* ---------------- HTML (browser print fallback) ---------------- */
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-export function toHtml(tickets: Ticket[], width: number): string {
+export function toHtml(tickets: Ticket[], width: number, logoUrl?: string): string {
   const mm = width >= 48 ? 80 : 58;
-  const body = tickets.map((t) => `<div class="tk">${layout(t, width).map((l) =>
+  const body = tickets.map((t) => `<div class="tk">${t.logo && logoUrl ? `<img class="lg" src="${esc(logoUrl)}" alt="">` : ""}${layout(t, width).map((l) =>
     `<div class="l${l.bold ? " b" : ""}${l.big ? " g" : ""}" style="text-align:${l.align}">${esc(l.text) || "&nbsp;"}</div>`).join("")}</div>`).join("");
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Imprimir</title><style>
 @page { size: ${mm}mm auto; margin: 0; }
 body { margin: 0; font: 12px/1.25 "Courier New", ui-monospace, monospace; color: #000; }
 .tk { width: ${mm - 6}mm; padding: 3mm; page-break-after: always; white-space: pre; overflow: hidden; }
+.lg { display: block; width: ${mm >= 80 ? 30 : 24}mm; margin: 0 auto 2mm; }
 .b { font-weight: 700; } .g { font-size: 20px; line-height: 1.15; font-weight: 700; }
 </style></head><body>${body}</body></html>`;
 }

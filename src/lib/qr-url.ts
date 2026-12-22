@@ -21,3 +21,10 @@ export function resolveQrUrl(input: string, currentHost?: string): { ok: true; u
   if (u.host !== currentHost || u.host === QR_BASE_HOST) u.protocol = u.host.includes("localhost") ? u.protocol : "https:";
   return { ok: true, url: u.toString() };
 }
+
+/** QR of one table: the same link with ?mesa=N, so "Tu pedido" opens with that table chosen. */
+export function tableUrl(url: string, table: number): string {
+  try { const u = new URL(url); u.searchParams.set("mesa", String(table)); return u.toString(); } catch { return url; }
+}
+/** Table number from a ?mesa= value, or null when it isn't a valid table number. */
+export const tableFromParam = (v: string | null | undefined) => (v && /^\d{1,2}$/.test(v.trim()) && Number(v) > 0 ? String(Number(v)) : null);

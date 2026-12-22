@@ -26,7 +26,8 @@ export type DashboardOrder = {
   delivery: Delivery;
   tableNumber: string;
   address: string;
-  payment: "Nequi" | "Bancolombia" | "Efectivo";
+  /** Payment chosen in the cart; waiter rounds show "Mesa (cobro en caja)". */
+  payment: "Nequi" | "Bancolombia" | "Efectivo" | "Mesa (cobro en caja)";
   cashWith: string;
   notes: string;
   status: OrderStatus;

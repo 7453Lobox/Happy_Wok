@@ -215,3 +215,56 @@ PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_s
 SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'courier_settlements' AND COLUMN_NAME = 'created_by');
 SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE courier_settlements MODIFY created_by CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NOT NULL'), 'SELECT 1');
 PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+
+-- v4 · Fase 2: Mesero (cuentas de mesa, rondas, dividir la cuenta). Todo queda inactivo hasta activar el módulo.
+ALTER TABLE user_roles MODIFY role ENUM('superadmin','owner','admin','staff','caja','cocina','domiciliario','mesero') NOT NULL;
+CREATE TABLE IF NOT EXISTS table_tabs (
+  id CHAR(36) PRIMARY KEY,
+  table_number VARCHAR(10) NOT NULL,
+  open_key VARCHAR(10) NULL,
+  waiter_id CHAR(36) NULL,
+  guests TINYINT UNSIGNED NULL,
+  status ENUM('open','bill','closed','cancelled','merged') NOT NULL DEFAULT 'open',
+  opened_at DATETIME(3) NOT NULL,
+  bill_at DATETIME(3) NULL,
+  closed_at DATETIME(3) NULL,
+  UNIQUE KEY uq_tabs_open (open_key),
+  INDEX idx_tabs_status (status, opened_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'tab_id');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN tab_id CHAR(36) NULL, ADD INDEX idx_orders_tab (tab_id)', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'round_no');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN round_no TINYINT UNSIGNED NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'source');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN source ENUM(''web'',''mesero'') NOT NULL DEFAULT ''web''', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'waiter_id');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN waiter_id CHAR(36) NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'served_at');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN served_at DATETIME(3) NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'comanda_printed_at');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN comanda_printed_at DATETIME(3) NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'receipts' AND COLUMN_NAME = 'tab_id');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE receipts ADD COLUMN tab_id CHAR(36) NULL, ADD INDEX idx_receipts_tab (tab_id)', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'receipts' AND COLUMN_NAME = 'items_json');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE receipts ADD COLUMN items_json TEXT NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+
+-- Collations de Mesero: table_tabs igual que orders; las columnas que guardan una cuenta (mesero) igual que accounts.id.
+SET @hw_coll := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'id');
+SET @hw_now := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'table_tabs' AND COLUMN_NAME = 'id');
+SET @hw_sql := IF(@hw_coll IS NOT NULL AND @hw_now IS NOT NULL AND @hw_coll <> @hw_now, CONCAT('ALTER TABLE table_tabs CONVERT TO CHARACTER SET utf8mb4 COLLATE ', @hw_coll), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_acc := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'accounts' AND COLUMN_NAME = 'id');
+SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'table_tabs' AND COLUMN_NAME = 'waiter_id');
+SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE table_tabs MODIFY waiter_id CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'waiter_id');
+SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE orders MODIFY waiter_id CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NULL'), 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;

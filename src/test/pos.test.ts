@@ -69,7 +69,8 @@ const order: PosOrder = {
   customerName: "Laura Gómez", phone: "3001234567", delivery: "domicilio", table: "", address: "Cra 38 # 52-10 apto 301", payment: "Efectivo", cashWith: "100.000", notes: "Sin cebolla",
   subtotal: 70000, tip: 7000, tipPercent: 10, tipBy: "client", kitchen: "pending", kitchenSentAt: "2026-12-21T17:32:00.000Z", kitchenStartedAt: null, kitchenDoneAt: null,
   courierId: "c1", courier: "carlos", dispatchedAt: "2026-12-21T17:50:00.000Z", deliveredAt: null, receipt: null,
-  items: [{ name: "Ejecutivo Happy de la Casa", qty: 1, unit: 22000, total: 22000, rice: "Costeño", side: "Chop Suey", note: "" }, { name: "Costeño · Grande", qty: 1, unit: 48000, total: 48000, rice: "", side: "", note: "" }],
+  items: [{ id: "i1", name: "Ejecutivo Happy de la Casa", qty: 1, unit: 22000, total: 22000, rice: "Costeño", side: "Chop Suey", note: "" }, { id: "i2", name: "Costeño · Grande", qty: 1, unit: 48000, total: 48000, rice: "", side: "", note: "" }],
+  tabId: null, round: null, source: "web", waiterId: null, waiter: "", servedAt: null, comandaPrinted: false,
 };
 const receipt: PosReceipt = { id: "r1", prefix: "HW", number: 123, subtotal: 70000, tip: 7000, total: 77000, createdAt: "2026-12-21T17:40:00.000Z", cashier: "caja", voided: false,
   payments: [{ id: "p1", method: "efectivo", amount: 77000, reference: "", cashReceived: null, byCourier: true, settled: false }] };

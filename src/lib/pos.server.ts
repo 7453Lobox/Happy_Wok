@@ -5,7 +5,7 @@ import { getCookie, getRequest, setResponseHeader } from '@tanstack/react-start/
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import { database, rows } from './db.server';
-import { canDeliver, canEditMenu, canUseCaja, canUseKitchen, canVoid, type TeamRole } from './team-rules';
+import { canDeliver, canEditMenu, canUseCaja, canUseKitchen, canVoid, canWait, type TeamRole } from './team-rules';
 import {
   DEFAULT_MODULES, DEFAULT_POS, WAIT_MINUTES, orderCode, parseCode, paymentError, summarizeSession, validTip,
   type KitchenState, type Modules, type PaymentInput, type PayMethod, type PosSettings,
@@ -16,7 +16,7 @@ type Conn = Pool | PoolConnection;
 type Val = string | number | boolean | null;
 
 export class PosError extends Error {}
-const fail = (msg: string): never => { throw new PosError(msg); };
+export const fail = (msg: string): never => { throw new PosError(msg); };
 
 /** Signed-in account with a role allowed by `check`; the request must come from the site itself. */
 export async function requireActor(check: (r: TeamRole) => boolean): Promise<Actor> {
@@ -33,15 +33,15 @@ export async function requireActor(check: (r: TeamRole) => boolean): Promise<Act
   return actor!;
 }
 
-async function q<T>(conn: Conn, sql: string, values: Val[] = []): Promise<T[]> {
+export async function q<T>(conn: Conn, sql: string, values: Val[] = []): Promise<T[]> {
   const [r] = await conn.execute<RowDataPacket[]>(sql, values);
   return r as T[];
 }
-async function run(conn: Conn, sql: string, values: Val[] = []) {
+export async function run(conn: Conn, sql: string, values: Val[] = []) {
   const [r] = await conn.execute<ResultSetHeader>(sql, values);
   return r;
 }
-async function tx<T>(fn: (c: PoolConnection) => Promise<T>): Promise<T> {
+export async function tx<T>(fn: (c: PoolConnection) => Promise<T>): Promise<T> {
   const c = await database().getConnection();
   try {
     await c.beginTransaction();
@@ -72,8 +72,8 @@ async function writeJson(conn: Conn, key: string, value: object) {
 export const getModules = (conn: Conn = database()) => readJson<Modules>(conn, 'modules', DEFAULT_MODULES);
 export const getPos = (conn: Conn = database()) => readJson<PosSettings>(conn, 'pos', DEFAULT_POS);
 export async function setModules(m: Modules) {
-  // Phases not built yet stay off.
-  await writeJson(database(), 'modules', { ...m, mesero: false, facturacion: false });
+  // Mesero needs Caja (the table is charged at the till); electronic invoicing is not built yet.
+  await writeJson(database(), 'modules', { ...m, mesero: m.mesero && m.caja, facturacion: false });
 }
 export async function setPos(p: PosSettings) { await writeJson(database(), 'pos', p); }
 /** What the public cart needs: whether to offer the voluntary tip and with which choices. */
@@ -88,7 +88,7 @@ export async function publicPos() {
 /* ---------------- orders ---------------- */
 export type PosPayment = { id: string; method: PayMethod; amount: number; reference: string; cashReceived: number | null; byCourier: boolean; settled: boolean };
 export type PosReceipt = { id: string; prefix: string; number: number; subtotal: number; tip: number; total: number; createdAt: string; cashier: string; voided: boolean; payments: PosPayment[] };
-export type PosItem = { name: string; qty: number; unit: number; total: number; rice: string; side: string; note: string };
+export type PosItem = { id: string; name: string; qty: number; unit: number; total: number; rice: string; side: string; note: string };
 export type PosOrder = {
   id: string; code: string; createdAt: string; receivedAt: string | null; status: 'pending' | 'confirmed' | 'cancelled'; cancelReason: string;
   customerName: string; phone: string; delivery: 'mesa' | 'domicilio' | 'recoger'; table: string; address: string;
@@ -96,22 +96,25 @@ export type PosOrder = {
   kitchen: KitchenState; kitchenSentAt: string | null; kitchenStartedAt: string | null; kitchenDoneAt: string | null;
   courierId: string | null; courier: string; dispatchedAt: string | null; deliveredAt: string | null;
   receipt: PosReceipt | null; items: PosItem[];
+  /** Mesero: table account this order belongs to, its round number and who sent it. */
+  tabId: string | null; round: number | null; source: 'web' | 'mesero'; waiterId: string | null; waiter: string; servedAt: string | null; comandaPrinted: boolean;
 };
 
-const iso = (v: string | Date | null | undefined) => (v == null ? null : v instanceof Date ? v.toISOString() : new Date(v.includes('T') ? v : `${v.replace(' ', 'T')}Z`).toISOString());
+export const iso = (v: string | Date | null | undefined) => (v == null ? null : v instanceof Date ? v.toISOString() : new Date(v.includes('T') ? v : `${v.replace(' ', 'T')}Z`).toISOString());
 const list = (v: unknown): string[] => { try { const p = typeof v === 'string' ? JSON.parse(v) : v; return Array.isArray(p) ? p.filter((x): x is string => typeof x === 'string') : []; } catch { return []; } };
-const shortName = (email: string | null | undefined) => (email ? email.split('@')[0]! : '');
+export const shortName = (email: string | null | undefined) => (email ? email.split('@')[0]! : '');
 
 type OrderRow = Record<string, unknown> & { id: string; receipt_id: string | null };
 const ORDER_FIELDS = `o.id,o.code,o.created_at,o.wa_received_at,o.status,o.cancel_reason,o.customer_name,o.customer_phone,o.delivery,o.table_number,o.address,o.payment,o.cash_with,o.notes,o.total,o.tip,o.tip_percent,o.tip_by,
-  o.kitchen,o.kitchen_sent_at,o.kitchen_started_at,o.kitchen_done_at,o.courier_id,c.email AS courier_email,o.dispatched_at,o.delivered_at,o.receipt_id`;
+  o.kitchen,o.kitchen_sent_at,o.kitchen_started_at,o.kitchen_done_at,o.courier_id,c.email AS courier_email,o.dispatched_at,o.delivered_at,o.receipt_id,
+  o.tab_id,o.round_no,o.source,o.waiter_id,w.email AS waiter_email,o.served_at,o.comanda_printed_at`;
 
 export async function loadOrders(conn: Conn, where: string, values: Val[] = [], limit = 300): Promise<PosOrder[]> {
-  const orderRows = await q<OrderRow>(conn, `SELECT ${ORDER_FIELDS} FROM orders o LEFT JOIN accounts c ON c.id=o.courier_id WHERE o.is_demo=0 AND (${where}) ORDER BY o.created_at DESC LIMIT ${Math.min(500, Math.max(1, limit))}`, values);
+  const orderRows = await q<OrderRow>(conn, `SELECT ${ORDER_FIELDS} FROM orders o LEFT JOIN accounts c ON c.id=o.courier_id LEFT JOIN accounts w ON w.id=o.waiter_id WHERE o.is_demo=0 AND (${where}) ORDER BY o.created_at DESC LIMIT ${Math.min(500, Math.max(1, limit))}`, values);
   if (!orderRows.length) return [];
   const ids = orderRows.map((o) => o.id);
   const marks = ids.map(() => '?').join(',');
-  const items = await q<Record<string, unknown>>(conn, `SELECT order_id,name,quantity,unit_base_price,line_total,sauces,fries_sauces,note FROM order_items WHERE order_id IN (${marks})`, ids);
+  const items = await q<Record<string, unknown>>(conn, `SELECT id,order_id,name,quantity,unit_base_price,line_total,sauces,fries_sauces,note FROM order_items WHERE order_id IN (${marks})`, ids);
   const receiptIds = orderRows.map((o) => o.receipt_id).filter((x): x is string => !!x);
   const receipts = receiptIds.length ? await q<Record<string, unknown>>(conn, `SELECT r.*,a.email AS cashier_email FROM receipts r LEFT JOIN accounts a ON a.id=r.cashier_id WHERE r.id IN (${receiptIds.map(() => '?').join(',')})`, receiptIds) : [];
   const pays = receiptIds.length ? await q<Record<string, unknown>>(conn, `SELECT * FROM receipt_payments WHERE receipt_id IN (${receiptIds.map(() => '?').join(',')})`, receiptIds) : [];
@@ -131,7 +134,7 @@ export async function loadOrders(conn: Conn, where: string, values: Val[] = [], 
   for (const i of items) {
     const id = String(i['order_id']);
     itemsBy.set(id, [...(itemsBy.get(id) ?? []), {
-      name: String(i['name']), qty: Number(i['quantity']), unit: Number(i['unit_base_price']), total: Number(i['line_total']),
+      id: String(i['id']), name: String(i['name']), qty: Number(i['quantity']), unit: Number(i['unit_base_price']), total: Number(i['line_total']),
       rice: list(i['sauces'])[0] ?? '', side: list(i['fries_sauces'])[0] ?? '', note: String(i['note'] ?? ''),
     }]);
   }
@@ -145,15 +148,17 @@ export async function loadOrders(conn: Conn, where: string, values: Val[] = [], 
     courierId: (o['courier_id'] as string | null) ?? null, courier: shortName(o['courier_email'] as string), dispatchedAt: iso(o['dispatched_at'] as string), deliveredAt: iso(o['delivered_at'] as string),
     receipt: o.receipt_id ? receiptMap.get(o.receipt_id) ?? null : null,
     items: itemsBy.get(o.id) ?? [],
+    tabId: (o['tab_id'] as string | null) ?? null, round: o['round_no'] == null ? null : Number(o['round_no']), source: (o['source'] ?? 'web') as PosOrder['source'],
+    waiterId: (o['waiter_id'] as string | null) ?? null, waiter: shortName(o['waiter_email'] as string), servedAt: iso(o['served_at'] as string), comandaPrinted: !!o['comanda_printed_at'],
   }));
 }
-async function oneOrder(conn: Conn, id: string, lock = false): Promise<PosOrder> {
+export async function oneOrder(conn: Conn, id: string, lock = false): Promise<PosOrder> {
   if (lock) await q(conn, 'SELECT id FROM orders WHERE id=? FOR UPDATE', [id]);
   const [o] = await loadOrders(conn, 'o.id=?', [id], 1);
   if (!o) fail('No se encontró el pedido');
   return o!;
 }
-const activeReceipt = (o: PosOrder) => (o.receipt && !o.receipt.voided ? o.receipt : null);
+export const activeReceipt = (o: PosOrder) => (o.receipt && !o.receipt.voided ? o.receipt : null);
 
 /* ---------------- cash session ---------------- */
 export async function openSession(conn: Conn = database()) {
@@ -194,7 +199,8 @@ export async function queue() {
   if (!modules.caja) fail('El módulo de Caja no está activo');
   const orders = await loadOrders(db, `o.code IS NOT NULL AND o.created_at >= UTC_TIMESTAMP() - INTERVAL 36 HOUR`);
   const summary = session ? await sessionSummary(db, session.id, session.openingCash) : null;
-  return { now: new Date().toISOString(), waitMinutes: WAIT_MINUTES, orders, session, summary, couriers: modules.domicilios ? await couriers(db) : [], modules, pos };
+  const tabs = modules.mesero ? await (await import('./mesas.server')).activeTabs(db, pos) : [];
+  return { now: new Date().toISOString(), waitMinutes: WAIT_MINUTES, orders, session, summary, couriers: modules.domicilios ? await couriers(db) : [], modules, pos, tabs };
 }
 
 export async function receive(code: string) {
@@ -247,6 +253,7 @@ export async function charge(actor: Actor, id: string, tipIn: number | null, pay
     if (o.status === 'cancelled') fail('El pedido está cancelado');
     if (!o.receivedAt) fail('Primero confirma que el pedido llegó por WhatsApp');
     if (activeReceipt(o)) fail('Este pedido ya tiene comprobante');
+    if (o.tabId) fail(`Este pedido es parte de la cuenta de la Mesa ${o.table}: cóbralo desde la mesa`);
     const tip = o.tipBy === 'client' ? o.tip : Math.max(0, Math.round(tipIn ?? 0));
     if (!validTip(o.subtotal, tip)) fail('La propina no es válida');
     const total = o.subtotal + tip;
@@ -286,6 +293,10 @@ export async function cancelOrder(id: string, reason: string) {
   return tx(async (c) => {
     const o = await oneOrder(c, id, true);
     if (activeReceipt(o)) fail('El pedido ya tiene comprobante: primero anúlalo (Administrador)');
+    if (o.tabId) {
+      const [paid] = await q<{ n: number }>(c, 'SELECT COUNT(*) AS n FROM receipts WHERE tab_id=? AND voided_at IS NULL', [o.tabId]);
+      if (Number(paid?.n ?? 0) > 0) fail('La cuenta de esta mesa ya tiene pagos: anúlalos antes de cancelar una ronda (Administrador)');
+    }
     await run(c, "UPDATE orders SET status='cancelled', cancel_reason=?, updated_at=UTC_TIMESTAMP(3) WHERE id=?", [reason.trim().slice(0, 160) || 'Cancelado en caja', id]);
     return oneOrder(c, id);
   });
@@ -380,5 +391,5 @@ export async function closeSession(actor: Actor, counted: number, notes: string)
   });
 }
 
-export const roles = { canUseCaja, canUseKitchen, canDeliver, canVoid, canEditMenu };
+export const roles = { canUseCaja, canUseKitchen, canDeliver, canVoid, canEditMenu, canWait };
 export const isPosError = (e: unknown): e is PosError => e instanceof PosError;

@@ -12,26 +12,32 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Carpeta: `/home/xatrix/web/happywok.xatrix.co/private/happy-wok`.
 - Base de datos: MariaDB 11.4, `xatrix_happytrix_db`.
 - Otros sitios en el mismo VPS: Cuadrados Burger :3000, Garden House :3001, menuyapp :3002, mjautopartes :3007.
-- Versión en producción: **v3.2** (pestaña Caja funcionando).
+- Versión en producción: **v3.2** (pestaña Caja funcionando). En GitHub (`main`) está la v4 (Fase 2 Mesero), probada; el ZIP v4 aún no se ha generado.
 
 ## Stack
 - TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
 - GSAP (animaciones de scroll: Parallax, Reveal, Pinned, Expand, Horizontal), zod, bcryptjs, jspdf, qrcode.
 - Réplica adaptada de "Cuadrados Burger".
-- Comandos: `npm install --legacy-peer-deps`, `npm run test` (69 pruebas en v3.2), `npm run build`, `npm run account`.
+- Comandos: `npm install --legacy-peer-deps`, `npm run test` (84 pruebas en v4; 69 en v3.2), `npm run build`, `npm run account`.
 - Conector de impresoras para Windows en `connector/` (se compila con `connector/build.sh`; genera `public/downloads/Conector-Impresoras-HappyWok.zip`, que sí va en git porque el panel lo ofrece).
 
 ## Funcionalidad
 - Sitio público: landing animada + `/carta` (46 platos, tamaños Medio/Grande, armador Ejecutivo/Personal). Pedidos por WhatsApp con código `#HW-0000`, propina voluntaria, sugerencia de bebida en "Tu pedido". QR de mesas en PDF (2 por hoja carta) con número de mesa y NFC.
-- Panel `/admin`. Roles: SuperAdmin, Propietario, Administrador, Caja, Cocina, Domiciliario y el antiguo "Cocina / Caja".
+- Panel `/admin`. Roles: SuperAdmin, Propietario, Administrador, Caja, Cocina, Domiciliario, Mesero (no cuenta para el límite de cuentas) y el antiguo "Cocina / Caja".
 - Pestañas: Dashboard, Caja, Cocina, Mis entregas, Editar menú, Menú Digital QR, Equipo, Ajustes de caja (impresoras), Suscripción, Pagos, Super Admin (datos de prueba, plan y modalidad del sitio, módulos contratados).
 - Fase 1 (v3): Caja (comprobante consecutivo, cobro mixto, propina, comandas, anulación, cierre), pantalla de cocina opcional, domicilios (asignación, ticket de despacho, liquidación), impresión ESC/POS con conector local.
+- Fase 2 (v4), módulo Mesero (requiere Caja):
+  - Archivos: `src/lib/mesas.ts` (lógica pura), `src/lib/mesas.server.ts` (cuentas de mesa) y `src/lib/order-lines.server.ts` (validación de platos compartida con la web).
+  - Pantallas: `MeseroPanel.tsx` (pestaña Mesas) y `TabsSection.tsx` (Caja → Mesas).
+  - Tabla `table_tabs`; los pedidos de una mesa son rondas (`orders.tab_id`, `round_no`, `source='mesero'`). Las zonas se guardan en `pos.tableZones`. El QR usa `?mesa=N`.
+  - El comprobante lleva el logo (`Ticket.logo`; ESC/POS con imagen GS v 0, generada en `printing.ts`); la comanda y la precuenta no.
+  - En código de cliente usar `uid()` de `src/lib/uid.ts`, no `crypto.randomUUID` (no existe sin https, por ejemplo al probar en la red local).
 
 ## Precios vigentes (fuente: `src/lib/billing.ts`)
 - Digital Esencial: $1.150.000/año, menú O landing, sin mensualidad.
 - Pro Autogestionable Full: con landing $2.150.000/año + $70.000/mes; sin landing $1.500.000/año + $70.000/mes. El SuperAdmin puede regalar la landing.
 - Multi-Sedes & Cadenas: con landing $2.650.000/año + $90.000/mes; sin landing $2.150.000/año + $90.000/mes. Sede adicional: + $650.000 y $90.000/mes.
-- Módulos/mes: Caja $33.300 · Pantalla de cocina $26.700 · Mesero $22.900 (próximamente) · Domicilios $17.100. Paquete Restaurante Completo (los cuatro) $100.000/mes. Facturación electrónica: costo del proveedor + $25.000 (próximamente).
+- Módulos/mes: Caja $33.300 · Pantalla de cocina $26.700 · Mesero $22.900 · Domicilios $17.100. Paquete Restaurante Completo (los cuatro) $100.000/mes. Facturación electrónica: costo del proveedor + $25.000 (próximamente).
 - Descuentos: 10 % pagando 6 meses, 15 % pagando 12 meses.
 - Ejemplo: Pro Full + paquete completo = $170.000/mes + anualidad.
 - Competencia: Fudo, armado equivalente ≈ $290.000/mes + IVA, sin web ni marca propia.
@@ -70,7 +76,7 @@ systemctl restart happywok.service
 ## Pendientes conocidos
 - Probar el conector de impresoras (.exe) en el PC de caja con la impresora real del cliente (modelo aún desconocido).
 - Revisar el responsive en móviles.
-- Fase 2: app del mesero (mapa de mesas, rondas, QR por mesa que precargue la mesa).
+- Fase 2 (Mesero) terminada y subida a GitHub: falta el ZIP v4 y desplegarla en el VPS cuando el usuario lo pida.
 - Fase 3: facturación electrónica, basada en la configuración del proyecto BistroBar (interruptor de activación, proveedor Factus/Alegra/Siigo, resolución, prefijo y rango; impuesto al consumo 8 % configurable).
 - Nueva propuesta comercial en PDF con precios vigentes, página de módulos, comparación con Fudo y validez de 7 días.
 - Del README: 2FA para "Borrar todos los pedidos", límite de peticiones (configurar en Cloudflare/Hestia), fechas reales de suscripción y credenciales Wompi.

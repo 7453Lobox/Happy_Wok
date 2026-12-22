@@ -56,7 +56,7 @@ export function KitchenPanel() {
                   <article key={o.id} className={`kds-card ${late}`}>
                     <header>
                       <b>#{o.code}</b>
-                      <span className={`kds-type ${o.delivery}`}>{deliveryText(o).toUpperCase()}</span>
+                      <span className={`kds-type ${o.delivery}`}>{deliveryText(o).toUpperCase()}{o.round ? ` · R${o.round}` : ""}</span>
                       <span className="kds-time">{since} min</span>
                     </header>
                     <ul>

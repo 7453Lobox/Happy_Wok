@@ -41,3 +41,17 @@
 - Conector probado con impresoras de red simuladas: 7 tickets correctos (2 comandas en la impresora de cocina; comprobantes, despacho, liquidación y cierre en la de caja), con corte y apertura de cajón. Rechaza sitios no autorizados.
 - Pendiente de probar en el sitio real: el `.exe` en un Windows con la impresora térmica del cliente.
 
+## v4 · Fase 2 · Mesero · Comprobado
+- 84 pruebas automáticas (69 anteriores + zonas de mesas, estado del mapa, rondas, saldo, partes iguales, cobro por platos, rol mesero, QR con `?mesa=`, tickets de comanda, precuenta y comprobante por partes, logo solo en el comprobante e identificadores sin https). TypeScript y compilación sin errores.
+- `update.sql` ejecutado dos veces sobre una base que imita producción (MariaDB 11.4 con collations mezcladas: cuentas en uca1400, pedidos y caja en unicode_ci) y sobre una instalación nueva. `table_tabs.waiter_id` y `orders.waiter_id` quedan con la collation de `accounts.id`.
+- Recorrido en navegador con MariaDB 11.4:
+  - SuperAdmin configura las zonas.
+  - El mesero, en celular de 360 y 390 px, abre una mesa, arma la ronda con tamaño, arroz, acompañante y nota, y la envía. La comanda se imprime sola en caja.
+  - Caja marca la ronda terminada y el mesero recibe «plato listo». Después: segunda ronda, «pidió la cuenta», cambio de mesa, unión de mesas y liberar mesa.
+  - Caja imprime la precuenta y cobra en 2 partes iguales (efectivo con propina y tarjeta). Los comprobantes muestran «Parte n» y el saldo. La mesa queda libre.
+  - Anular un comprobante reabre la mesa.
+  - Con pantalla de cocina: la ronda aparece como «MESA 20 · R1» y el aviso llega al mesero.
+  - Cliente desde el QR de la mesa 20: la mesa ya está marcada y aparece en el WhatsApp. Caja lo suma a la cuenta de la mesa.
+  - Sin desborde horizontal a 360/390 px y sin errores en consola.
+- Probado también desde un celular real en la red local por http (sin https): el panel del mesero y el carrito funcionan sin `crypto.randomUUID`.
+- Pendiente en destino: probar con los celulares reales de los meseros y con la impresora de cocina del cliente (incluido el logo del comprobante en la térmica).

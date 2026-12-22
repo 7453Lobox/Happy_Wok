@@ -36,6 +36,18 @@ export const lineChoices = (l: Pick<CartLine, "sauces" | "friesSauces">) =>
 
 const clean = (s: string) => s.replace(/[<>*_~`]/g, "").trim();
 
+/** One dish line as the browser sends it (cart or waiter); the server re-checks it against the live menu. */
+export const lineSchema = z.object({
+  itemId: z.string().trim().min(1).max(100),
+  name: z.string().max(80),
+  size: z.enum(["", "Medio", "Grande"]).optional().default(""),
+  basePrice: z.number().int().nonnegative(),
+  qty: z.number().int().min(1).max(30),
+  addons: z.array(z.object({ id: z.string().max(60), name: z.string().max(100), price: z.number().int().nonnegative() })).max(0).optional().default([]),
+  sauces: z.array(z.string().max(60)).max(1).optional().default([]),
+  friesSauces: z.array(z.string().max(60)).max(1).optional().default([]),
+  note: z.string().max(120).optional().default(""),
+});
 export const checkoutSchema = z
   .object({
     name: z.string().trim().min(2, "Escribe tu nombre").max(60),

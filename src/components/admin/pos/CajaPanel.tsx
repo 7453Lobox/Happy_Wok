@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Bike, CheckCircle2, ChefHat, ChevronDown, Lock, MessageCircle, Phone, Printer, Receipt, RotateCcw, Unlock, Wallet, XCircle } from "lucide-react";
+import { Armchair, Bike, CheckCircle2, ChefHat, ChevronDown, Lock, MessageCircle, Phone, Printer, Receipt, RotateCcw, Unlock, Wallet, XCircle } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fmt } from "@/data/menu";
 import { PAY_LABEL, PAY_METHODS, type PaymentInput } from "@/lib/pos";
@@ -10,6 +10,7 @@ import { canVoid, type TeamRole } from "@/lib/team-rules";
 import { closeTicket, comandaTicket, dispatchTicket, receiptNo, receiptTicket, settlementTicket, type Ticket } from "@/lib/tickets";
 import { printInBrowser, printTicket, loadPrinters, type PrinterRole } from "@/lib/printing";
 import { ChargeDialog } from "./ChargeDialog";
+import { TabsSection } from "./TabsSection";
 import { Pill, ago, beep, clock, deliveryText, digits, kitchenLabel, minutesSince, useNewIds, usePosCall, useTick } from "./shared";
 
 const QUEUE_KEY = ["pos-queue"] as const;
@@ -56,8 +57,9 @@ export function CajaPanel({ role }: { role: TeamRole }) {
     return {
       waiting: list.filter((o) => !o.receivedAt && o.status !== "cancelled" && minutesSince(o.createdAt, now) < wait).reverse(),
       expired: list.filter((o) => !o.receivedAt && o.status !== "cancelled" && minutesSince(o.createdAt, now) >= wait),
-      active: list.filter((o) => o.receivedAt && o.status !== "cancelled" && !(paid(o) && o.deliveredAt)).reverse(),
-      closed: list.filter((o) => o.receivedAt && (o.status === "cancelled" || (paid(o) && o.deliveredAt))),
+      // Rounds of a table account are handled in «Mesas».
+      active: list.filter((o) => !o.tabId && o.receivedAt && o.status !== "cancelled" && !(paid(o) && o.deliveredAt)).reverse(),
+      closed: list.filter((o) => !o.tabId && o.receivedAt && (o.status === "cancelled" || (paid(o) && o.deliveredAt))),
     };
   }, [data, now]);
   useNewIds(groups.waiting.map((o) => o.id), () => beep(2));
@@ -100,6 +102,8 @@ export function CajaPanel({ role }: { role: TeamRole }) {
     if (a && data?.pos.dispatchTicket) await doPrint("dispatch", dispatchTicket(a, data.pos));
     toast.success(`#${o.code} asignado`);
   });
+  const openTables = new Set((data?.tabs ?? []).filter((t) => t.status === "open" || t.status === "bill").map((t) => t.table));
+  const attach = (o: PosOrder) => run(async () => { await call({ action: "attachToTab", id: o.id }); setOpen(null); toast.success(`#${o.code} sumado a la cuenta de la Mesa ${Number(o.table)}`); });
   const deliver = (o: PosOrder) => run(async () => { await call({ action: "deliver", id: o.id }); toast.success(`#${o.code} entregado`); });
   const settle = (courierId: string) => run(async () => {
     const r = await call({ action: "settle", courierId });
@@ -212,6 +216,7 @@ export function CajaPanel({ role }: { role: TeamRole }) {
                       </select>
                     )}
                     {canAssign && o.courierId && <button className="pos-btn" onClick={() => void doPrint("dispatch", dispatchTicket(o, data.pos))}><Printer size={14} /> Despacho</button>}
+                    {data.modules.mesero && o.delivery === "mesa" && !paid && openTables.has(String(Number(o.table))) && <button className="pos-btn" disabled={mut.isPending} onClick={() => attach(o)}><Armchair size={14} /> Sumar a la cuenta de Mesa {Number(o.table)}</button>}
                     {(!canAssign || !o.courierId) && <button className="pos-btn" onClick={() => deliver(o)}><CheckCircle2 size={14} /> Entregado</button>}
                     <span className="flex-1" />
                     {!paid && <button className="pos-btn danger" onClick={() => { setReason(""); setCancelling(o); }}><XCircle size={14} /> Cancelar</button>}
@@ -223,6 +228,8 @@ export function CajaPanel({ role }: { role: TeamRole }) {
           </div>
         )}
       </div>
+
+      {data.modules.mesero && <TabsSection tabs={data.tabs} pos={data.pos} hasSession={!!data.session} role={role} screenOn={screenOn} printComanda={printComanda} busy={mut.isPending} run={run} print={doPrint} />}
 
       {/* Riders */}
       {data.modules.domicilios && data.couriers.length > 0 && (

@@ -913,3 +913,93 @@ html.fx-on .hw-rail-hint { display: none; }
 .courier-pay { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 10px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); margin-bottom: 10px; }
 .courier-pay b { font: 900 22px var(--font-display); color: var(--primary); }
 .courier-pay small { flex-basis: 100%; font-size: 12px; color: var(--muted-foreground); }
+
+/* Mesero: table map, table sheet and menu picker (mobile first) */
+.mesa-legend { display: flex; flex-wrap: wrap; gap: 6px; font: 700 12px var(--font-head); }
+.mesa-legend span { padding: 4px 10px; border-radius: 99px; border: 1px solid var(--border); background: var(--card2); }
+.mesa-legend .open { border-color: var(--gold); }
+.mesa-legend .bill { border-color: var(--primary); color: var(--primary); }
+.mesa-legend .ready { border-color: var(--wa); color: var(--wa); }
+.mesa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; }
+@media (max-width: 400px) { .mesa-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } }
+button.mesa { position: relative; display: grid; align-content: center; justify-items: center; gap: 1px; min-height: 96px; padding: 8px 6px; border-radius: 16px; border: 2px solid var(--border); background: var(--card2); text-align: center; min-width: 0; }
+button.mesa b { font: 900 28px/1 var(--font-display); }
+button.mesa span { font: 800 13px var(--font-head); }
+button.mesa small { font-size: 11px; color: var(--muted-foreground); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.mesa i { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 99px; color: #fff; }
+button.mesa.free { border-style: dashed; }
+button.mesa.open { border-color: var(--gold); background: color-mix(in oklab, var(--gold) 14%, var(--card)); }
+button.mesa.bill { border-color: var(--primary); background: color-mix(in oklab, var(--primary) 12%, var(--card)); }
+button.mesa.bill i { background: var(--primary); }
+button.mesa.ready { border-color: var(--wa); background: color-mix(in oklab, var(--wa) 16%, var(--card)); animation: mesa-pulse 1.6s ease-in-out infinite; }
+button.mesa.ready i { background: var(--wa); }
+@keyframes mesa-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in oklab, var(--wa) 35%, transparent); } }
+@media (prefers-reduced-motion: reduce) { button.mesa.ready { animation: none; } }
+.mesa-ready { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--wa); color: #fff; font: 800 14px var(--font-head); }
+.mesa-sheet, .mesa-picker { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--background); }
+.mesa-picker { z-index: 61; }
+.mesa-sheet-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--border); background: var(--card); }
+.mesa-sheet-head h3 { font: 900 20px var(--font-display); }
+.mesa-sheet-head h3 small { font: 700 13px var(--font-head); color: var(--muted-foreground); }
+.mesa-sheet-head p { font-size: 12px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mesa-sheet-body { flex: 1; overflow-y: auto; padding: 12px; display: grid; align-content: start; gap: 12px; width: 100%; max-width: 640px; margin: 0 auto; }
+.mesa-stepper { display: inline-flex; align-items: center; gap: 4px; border: 1.5px solid var(--border); border-radius: 99px; padding: 3px; background: var(--card); }
+.mesa-stepper button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 99px; background: var(--card2); }
+.mesa-stepper b { display: inline-flex; align-items: center; gap: 4px; min-width: 34px; justify-content: center; font: 900 18px var(--font-display); }
+.mesa-stepper.sm button { width: 32px; height: 32px; }
+.mesa-stepper.sm b { font-size: 15px; min-width: 26px; }
+.mesa-draft { list-style: none; display: grid; gap: 10px; }
+.mesa-draft li { display: grid; gap: 6px; padding-bottom: 10px; border-bottom: 1px dashed var(--border); }
+.mesa-draft li b { font: 800 14px var(--font-head); }
+.mesa-draft li small { display: block; font-size: 12px; color: var(--muted-foreground); }
+.mesa-draft input { min-width: 0; flex: 1; }
+.mesa-round { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); }
+.mesa-round header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.mesa-round header > span { font-size: 12px; color: var(--muted-foreground); }
+.mesa-round ul { list-style: none; display: grid; gap: 3px; font-size: 14px; }
+.mesa-round small { color: var(--muted-foreground); }
+.mesa-round small.note { color: var(--primary); font-weight: 700; }
+.mesa-round.ready { border-color: var(--wa); box-shadow: 0 0 0 2px color-mix(in oklab, var(--wa) 30%, transparent); }
+.mesa-round.cancelled { opacity: .55; }
+.mesa-round.cancelled ul { text-decoration: line-through; }
+.mesa-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.mesa-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 6px; }
+.mesa-pick button { height: 44px; border-radius: 10px; border: 1.5px dashed var(--border); background: var(--card); font: 900 16px var(--font-display); }
+.mesa-pick button.busy { border-style: solid; border-color: var(--gold); background: color-mix(in oklab, var(--gold) 14%, var(--card)); }
+.mesa-cats { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; border-bottom: 1px solid var(--border); scrollbar-width: none; }
+.mesa-cats button { flex: none; padding: 7px 12px; border-radius: 99px; border: 1.5px solid var(--border); background: var(--card); font: 700 12.5px var(--font-head); white-space: nowrap; }
+.mesa-cats button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+.mesa-items { flex: 1; overflow-y: auto; list-style: none; padding: 6px 12px 12px; display: grid; align-content: start; gap: 6px; width: 100%; max-width: 640px; margin: 0 auto; }
+.mesa-items button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--card); text-align: left; }
+.mesa-items button:disabled { opacity: .5; }
+.mesa-items b { display: block; font: 800 14px var(--font-head); }
+.mesa-items small { display: block; font-size: 12px; color: var(--muted-foreground); }
+.mesa-picker-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); background: var(--card); }
+.mesa-choice-wrap { position: fixed; inset: 0; z-index: 62; display: flex; align-items: flex-end; justify-content: center; background: rgb(0 0 0 / .45); }
+@media (min-width: 640px) { .mesa-choice-wrap { align-items: center; } }
+.mesa-choice { width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; display: grid; gap: 10px; padding: 16px 14px calc(16px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: var(--card); }
+@media (min-width: 640px) { .mesa-choice { border-radius: 20px; } }
+.mesa-choice h4 { font: 900 18px var(--font-head); }
+.mesa-opts { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px; }
+.mesa-opts.two, .mesa-opts.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mesa-opts.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mesa-opts button { display: grid; gap: 1px; min-height: 44px; padding: 8px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--card2); font: 700 13px var(--font-head); text-align: center; }
+.mesa-opts button small { font: 600 11.5px var(--font-body); color: var(--muted-foreground); }
+.mesa-opts button.on { border-color: var(--primary); background: color-mix(in oklab, var(--primary) 10%, var(--card)); color: var(--primary); }
+.mesa-opts button:disabled { opacity: .45; }
+.mesa-split { list-style: none; display: grid; gap: 8px; }
+.mesa-split li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--border); }
+.mesa-split b { display: block; font: 800 13.5px var(--font-head); }
+.mesa-split small { display: block; font-size: 12px; color: var(--muted-foreground); }
+.pos-order.pos-bill { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in oklab, var(--primary) 25%, transparent); }
+.mesa-count { animation: mesa-bump .35s ease-out; }
+@keyframes mesa-bump { 40% { transform: scale(1.08); color: var(--primary); } }
+@media (prefers-reduced-motion: reduce) { .mesa-count { animation: none; } }
+.kds-type.mesa { background: #dcfce7; color: #15803d; border: 1.5px solid #16a34a; font-size: 14px; padding: 3px 10px; white-space: nowrap; }
+.kds-card header:has(.kds-type.mesa) { flex-wrap: wrap; }
+.kds-card header:has(.kds-type.mesa) b { white-space: nowrap; }
+/* iOS zooms into inputs under 16px and does not zoom back: keep the waiter's fields at 16px on phones */
+@media (max-width: 768px) {
+  .mesa-sheet input, .mesa-sheet textarea, .mesa-sheet select,
+  .mesa-picker input, .mesa-choice input, .mesa-choice textarea { font-size: 16px !important; }
+}

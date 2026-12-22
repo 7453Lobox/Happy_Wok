@@ -16,6 +16,7 @@ const DESC: Record<TeamRole, string> = {
   caja: "Confirma pedidos, envía comandas, cobra y hace el cierre de caja.",
   cocina: "Ve la pantalla de cocina y marca platos como Disponible o Agotado.",
   domiciliario: "Solo ve sus entregas. No cuenta en el límite de cuentas.",
+  mesero: "Abre mesas, toma pedidos por rondas y pide la cuenta desde el celular. No cuenta en el límite de cuentas.",
 };
 
 export function TeamPanel({ me }: { me: TeamRole }) {

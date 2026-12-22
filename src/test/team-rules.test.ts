@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countedAccounts, MAX_ACCOUNTS, assignableRoles, canCreate, canDeliver, canEditMenu, canManage, canSetStock, canUseCaja, canUseKitchen, canVoid, visibleMembers } from "@/lib/team-rules";
+import { countedAccounts, MAX_ACCOUNTS, assignableRoles, canCreate, canDeliver, canEditMenu, canManage, canSetStock, canUseCaja, canUseKitchen, canVoid, canWait, visibleMembers } from "@/lib/team-rules";
 
 describe("team access", () => {
   it("allows at most 4 restaurant accounts, superadmin not counted", () => {
@@ -26,7 +26,7 @@ describe("team access", () => {
   });
   it("there can only be one owner", () => {
     expect(assignableRoles("superadmin", [{ role: "owner" }])).not.toContain("owner");
-    expect(assignableRoles("owner")).toEqual(["admin", "caja", "cocina", "domiciliario", "staff"]);
+    expect(assignableRoles("owner")).toEqual(["admin", "caja", "cocina", "domiciliario", "mesero", "staff"]);
   });
   it("caja, cocina and domiciliario roles", () => {
     expect(canUseCaja("caja")).toBe(true);
@@ -38,5 +38,17 @@ describe("team access", () => {
     expect(canVoid("admin")).toBe(true);
     expect(canManage("admin", "domiciliario")).toBe(true);
     expect(countedAccounts([{ role: "owner" }, { role: "domiciliario" }, { role: "caja" }])).toBe(2);
+  });
+  it("mesero role: tables only, outside the account limit", () => {
+    expect(canWait("mesero")).toBe(true);
+    expect(canWait("caja")).toBe(true);
+    expect(canWait("admin")).toBe(true);
+    expect(canWait("cocina")).toBe(false);
+    expect(canWait("domiciliario")).toBe(false);
+    expect(canUseCaja("mesero")).toBe(false);
+    expect(canSetStock("mesero")).toBe(false);
+    expect(canVoid("mesero")).toBe(false);
+    expect(canManage("admin", "mesero")).toBe(true);
+    expect(countedAccounts([{ role: "owner" }, { role: "mesero" }, { role: "mesero" }, { role: "caja" }])).toBe(2);
   });
 });

@@ -1,41 +1,16 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { access } from "@/lib/access.functions";
-import { COMBOS, MENU, PROTEIN_OPTIONS, RICE_OPTIONS, SIDE_OPTIONS, priceFor, sideLabel } from "@/data/menu";
-import { checkoutSchema, lineKey, lineName } from "@/lib/order";
-import { publicMenu, type MenuRow, type Stock } from "@/lib/menu-merge";
+import { checkoutSchema, lineSchema } from "@/lib/order";
 import { canSeeDashboard, type TeamRole } from "@/lib/team-rules";
 import type { DashboardOrder, DashboardOrderItem, Delivery, OrderStatus } from "@/lib/dashboard";
 
 const submissionSchema = z.object({
   clientToken: z.string().uuid(),
   checkout: checkoutSchema,
-  lines: z.array(z.object({
-    itemId: z.string().trim().min(1).max(100),
-    name: z.string().max(80),
-    size: z.enum(["", "Medio", "Grande"]).optional().default(""),
-    basePrice: z.number().int().nonnegative(),
-    qty: z.number().int().min(1).max(30),
-    addons: z.array(z.object({ id: z.string().max(60), name: z.string().max(100), price: z.number().int().nonnegative() })).max(0).optional().default([]),
-    sauces: z.array(z.string().max(60)).max(1).optional().default([]),
-    friesSauces: z.array(z.string().max(60)).max(1).optional().default([]),
-    note: z.string().max(120).optional().default(""),
-  })).min(1).max(50),
+  lines: z.array(lineSchema).min(1).max(50),
   /** Voluntary tip chosen in the cart (only when the Caja module is on). */
   tip: z.object({ percent: z.number().int().min(1).max(30).nullable(), amount: z.number().int().nonnegative().max(10_000_000) }).optional(),
-});
-
-const menuFields = "id,category_id,name,price,price_large,cost,cost_large,description,tag,serves,img,visible,sold_out,deleted,is_custom,sort";
-const normalizeMenu = (r: MenuRow): MenuRow => ({
-  ...r,
-  price: Number(r.price),
-  price_large: r.price_large === null || r.price_large === undefined ? null : Number(r.price_large),
-  cost: r.cost === null || r.cost === undefined ? null : Number(r.cost),
-  cost_large: r.cost_large === null || r.cost_large === undefined ? null : Number(r.cost_large),
-  visible: !!r.visible,
-  sold_out: !!r.sold_out,
-  deleted: !!r.deleted,
-  is_custom: !!r.is_custom,
 });
 
 /** Validates live prices and saves the order before the browser opens WhatsApp. */
@@ -44,62 +19,15 @@ export const submitOrder = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { database, rows } = await import("@/lib/db.server");
     const { randomUUID } = await import("node:crypto");
+    const { validateLines, insertLines } = await import("@/lib/order-lines.server");
     const db = database();
     try {
       const existing = await rows<{ id: string; code: string | null; tip: number }>(db, "SELECT id,code,tip FROM orders WHERE client_token=?", [data.clientToken]);
       if (existing.length) return { ok: true as const, duplicate: true, code: existing[0]!.code ?? "", tip: Number(existing[0]!.tip ?? 0) };
 
-      const list = (await rows<MenuRow>(db, `SELECT ${menuFields} FROM menu_items`)).map(normalizeMenu);
-      const stockRows = await rows<{ item_id: string; sold_out: boolean }>(db, "SELECT item_id,sold_out FROM menu_stock");
-      const stock: Stock = Object.fromEntries(stockRows.map((s) => [s.item_id, !!s.sold_out]));
-      const visible = publicMenu(MENU, list, stock);
-      const catalog = new Map(visible.flatMap((c) => c.items.map((i) => [i.id, { item: i, category: c }] as const)));
-      const costById = new Map(list.map((r) => [r.id, { medio: r.cost ?? null, grande: r.cost_large ?? null }]));
-      const sides = new Set<string>(SIDE_OPTIONS.flatMap((s) => PROTEIN_OPTIONS.map((p) => sideLabel(s, p))));
-      const normalized = [];
-      let total = 0;
-      let totalQuantity = 0;
-
-      for (const line of data.lines) {
-        totalQuantity += line.qty;
-        if (totalQuantity > 200) return { ok: false as const, error: "El pedido supera el máximo de 200 unidades" };
-        const found = catalog.get(line.itemId);
-        if (!found) return { ok: false as const, error: "Un plato ya no está disponible. Actualiza la carta y revisa tu carrito." };
-        const { item, category } = found;
-        if (item.soldOut) return { ok: false as const, error: `${item.name} está agotado. Quítalo del carrito para continuar.` };
-        const sized = !!item.priceLarge;
-        if (sized ? !line.size : !!line.size) return { ok: false as const, error: `Elige un tamaño válido para ${item.name}` };
-        const combo = COMBOS[item.id];
-        const rice = line.sauces[0] ?? "";
-        const side = line.friesSauces[0] ?? "";
-        if (combo) {
-          if (!(RICE_OPTIONS as readonly string[]).includes(rice)) return { ok: false as const, error: `Elige el arroz de ${item.name}` };
-          if (combo.side ? !sides.has(side) : !!side) return { ok: false as const, error: `Elige el acompañante de ${item.name}` };
-        } else if (rice || side) return { ok: false as const, error: `El plato ${item.name} no admite esas opciones` };
-        if (line.addons.length) return { ok: false as const, error: "Esta carta no tiene adicionales" };
-        const price = priceFor(item, line.size);
-        if (line.name !== item.name || line.basePrice !== price) return { ok: false as const, error: "Algunos precios o nombres cambiaron. Actualiza la carta y revisa tu carrito." };
-        const lineTotal = price * line.qty;
-        total += lineTotal;
-        const costs = costById.get(item.id);
-        const grande = line.size === "Grande";
-        normalized.push({
-          // Each size is its own dish for sales stats and menu engineering.
-          itemId: grande ? `${item.id}@grande` : item.id,
-          categoryId: category.id,
-          name: lineName({ name: item.name, size: line.size }),
-          unitBasePrice: price,
-          unitCost: (grande ? costs?.grande : costs?.medio) ?? null,
-          quantity: line.qty,
-          unitAddonsTotal: 0,
-          lineTotal,
-          addons: [] as never[],
-          sauces: rice ? [rice] : [],
-          friesSauces: side ? [side] : [],
-          note: line.note.trim(),
-          key: lineKey(item.id, [], line.sauces, line.friesSauces, line.note, line.size),
-        });
-      }
+      const checked = await validateLines(db, data.lines);
+      if (!checked.ok) return { ok: false as const, error: checked.error };
+      const { lines: normalized, total } = checked;
 
       const c = data.checkout;
       const { getModules, getPos, nextCounter } = await import("@/lib/pos.server");
@@ -127,15 +55,7 @@ export const submitOrder = createServerFn({ method: "POST" })
           c.payment, c.payment === "Efectivo" ? c.cashWith : "", c.notes, total, tip, tip ? tipPercent : null, tip ? "client" : "none",
         ]);
         savedCode = code;
-        for (const line of normalized) {
-          await conn.execute(`INSERT INTO order_items
-            (id,order_id,item_id,category_id,name,unit_base_price,unit_cost,quantity,unit_addons_total,line_total,addons,sauces,fries_sauces,note)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [
-            randomUUID(), orderId, line.itemId, line.categoryId, line.name, line.unitBasePrice, line.unitCost,
-            line.quantity, line.unitAddonsTotal, line.lineTotal, JSON.stringify(line.addons),
-            JSON.stringify(line.sauces), JSON.stringify(line.friesSauces), line.note,
-          ]);
-        }
+        await insertLines(conn, orderId, normalized, randomUUID);
         await conn.commit();
         return { ok: true as const, duplicate: false, total, code: savedCode, tip };
       } catch (error) {
@@ -214,7 +134,7 @@ export const getDashboardOrders = createServerFn({ method: "POST" })
       // With the Caja module, an order counts only once the till confirmed it arrived by WhatsApp.
       const { getModules } = await import("@/lib/pos.server");
       const onlySent = (await getModules(db).catch(() => ({ caja: false }))).caja ? " AND (code IS NULL OR wa_received_at IS NOT NULL)" : "";
-      const orderRows = await rows<OrderRow>(db, `SELECT id,customer_name,customer_phone,delivery,table_number,address,payment,cash_with,notes,status,total,created_at,confirmed_at,is_demo
+      const orderRows = await rows<OrderRow>(db, `SELECT id,customer_name,customer_phone,delivery,table_number,address,IF(source='mesero','Mesa (cobro en caja)',payment) AS payment,cash_with,notes,status,total,created_at,confirmed_at,is_demo
         FROM orders WHERE created_at>=? AND created_at<?${onlySent} ORDER BY created_at DESC LIMIT 1000`, [sqlDate(data.from), sqlDate(data.to)]);
       const itemRows = orderRows.length ? await rows<ItemRow>(db, `SELECT i.id,i.order_id,i.item_id,i.category_id,i.name,i.unit_base_price,i.unit_cost,i.quantity,i.unit_addons_total,i.line_total,i.addons,i.sauces,i.fries_sauces,i.note
         FROM order_items i JOIN (

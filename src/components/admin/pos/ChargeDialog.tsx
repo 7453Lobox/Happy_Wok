@@ -12,11 +12,13 @@ type Row = { method: PayMethod; amount: string; reference: string; received: str
  * Split payment for one order. The tip the customer chose in the cart is shown as a fixed value;
  * otherwise the cashier can add one here.
  */
-export function ChargeDialog({ order, open, onClose, onCharge, tipOptions, courierAllowed, busy, title = "Cobrar pedido", fixedTotal }: {
+export function ChargeDialog({ order, open, onClose, onCharge, tipOptions, courierAllowed, busy, title = "Cobrar pedido", fixedTotal, heading, subheading }: {
   order: PosOrder | null; open: boolean; onClose: () => void; tipOptions: number[]; courierAllowed: boolean; busy: boolean;
   onCharge: (tip: number | null, payments: PaymentInput[]) => void;
   /** Rider mode: only change how the same total was paid. */
   title?: string; fixedTotal?: number;
+  /** Table bills: own title and description instead of "Cobrar pedido #code". */
+  heading?: string | undefined; subheading?: string | undefined;
 }) {
   const clientTip = order?.tipBy === "client" ? order.tip : null;
   const [tipChoice, setTipChoice] = useState<"none" | number | "other">("none");
@@ -58,8 +60,8 @@ export function ChargeDialog({ order, open, onClose, onCharge, tipOptions, couri
     <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) onClose(); }}>
       <DialogContent className="max-h-[92vh] overflow-y-auto bg-card sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="text-[var(--amber)]">{title} #{order.code}</DialogTitle>
-          <DialogDescription>{order.customerName} · {order.items.reduce((s, i) => s + i.qty, 0)} platos</DialogDescription>
+          <DialogTitle className="text-[var(--amber)]">{heading ?? `${title} #${order.code}`}</DialogTitle>
+          <DialogDescription>{subheading ?? `${order.customerName} · ${order.items.reduce((s, i) => s + i.qty, 0)} platos`}</DialogDescription>
         </DialogHeader>
 
         {fixedTotal == null && (

@@ -19,6 +19,21 @@ Suscripción y Pagos funcionan igual que en Cuadrados. **`database/import.sql` c
 ### Fotos
 Solo hay 4 fotos reales (bowl con queso, ejecutivo con crocante, bowl con carne y fachada). Los platos sin foto usan ilustraciones de la marca por categoría. Sube las fotos reales desde **Editar menú → Editar → Subir foto**.
 
+## Novedades v4 · Fase 2: Mesero (módulo)
+Se activa en **Super Admin → Módulos contratados → Mesero** y necesita el módulo Caja. Las zonas y los números de mesa se configuran en **Ajustes de caja → Mesas** (hasta 6 zonas y mesas del 1 al 99).
+- Rol nuevo **Mesero**: en el celular solo ve la pestaña **Mesas**. No cuenta para el límite de cuentas del plan.
+- **Mapa de mesas** por zonas con colores: libre, ocupada, pidió la cuenta y plato listo. El filtro «Mis mesas» muestra solo las del mesero.
+- **Cuenta por mesa con rondas**: el mesero abre la mesa (número de personas), arma la ronda (tamaño, arroz, acompañante y nota por plato) y la envía. La comanda sale en la impresora de cocina, o en la pantalla de cocina si está activa, con «MESA n · RONDA n · mesero».
+- **Aviso de plato listo**: cuando cocina termina una ronda, el mesero recibe sonido y aviso. Marca «Ya la llevé a la mesa».
+- **Cambiar de mesa y unir mesas** (no se pueden unir mesas que ya tienen pagos) y **liberar** una mesa abierta por error.
+- En **Caja → Mesas**: precuenta impresa con propina sugerida y **cobro de la mesa completo, en partes iguales o por platos**. Cada parte tiene su comprobante con el saldo pendiente. Al pagarse todo, la mesa queda libre. Anular un comprobante reabre la mesa.
+- **QR de mesa**: el QR impreso lleva `?mesa=N`. El cliente que pide por WhatsApp desde ese QR ya tiene la mesa marcada, y en caja aparece «Sumar a la cuenta de Mesa N».
+- En el Dashboard, las rondas de mesero aparecen como «Mesa (cobro en caja)».
+- El comprobante de caja (también el de mesa) lleva el logo del restaurante: a color si se imprime desde el navegador y en blanco y negro en la impresora térmica. La comanda y la precuenta no lo llevan.
+- Pantalla de cocina: la etiqueta de mesa se ve en verde y más grande.
+- En el celular, los campos de nota del mesero usan letra de 16 px para que el iPhone no haga zoom al escribir.
+- Base de datos: tabla nueva `table_tabs` y columnas nuevas en `orders` y `receipts`. Todo va en `update.sql`, con la collation de cada columna igualada a la de `orders` o `accounts`.
+
 ## Novedades v3.2
 - Corregido de raíz el error de collation de la pestaña Caja: las tablas de cuentas (`accounts`, `user_roles`, `sessions`…) no fijaban collation y en MariaDB 11 tomaban `utf8mb4_uca1400_ai_ci`, mientras pedidos y caja usan `utf8mb4_unicode_ci`. `update.sql` ahora iguala las columnas de caja que guardan una cuenta (domiciliario, cajera, quién abre la caja) con la de `accounts`, y las instalaciones nuevas crean todas las tablas con la misma collation.
 
@@ -76,17 +91,18 @@ Todo se activa por restaurante en **Super Admin → Módulos contratados**. Sin 
 - **Planes nuevos:** Digital Esencial $1.150.000/año · Pro Autogestionable $1.500.000/año + $90.000/mes · Multi-Sedes $2.150.000/año + $650.000 y $90.000/mes por sede adicional. Pro y Multi incluyen la landing principal.
 - Las imágenes hiperrealistas de categorías, platos y el paso 01 se agregan cuando estén generadas (prompts en el documento compartido).
 
-## Actualizar el VPS a v3.2 (sin tocar nginx ni otros sitios)
+## Actualizar el VPS a v4 (sin tocar nginx ni otros sitios)
 La app sigue en el puerto 3005 con la plantilla `node-3005`. No cambies nginx ni uses `fuser`.
 
 ```bash
-rm -rf /root/happywok-v2 && mkdir -p /root/happywok-v2 && unzip -o /root/happy-wok-hestia_v3.2.zip -d /root/happywok-v2
+rm -rf /root/happywok-v2 && mkdir -p /root/happywok-v2 && unzip -o /root/happy-wok-hestia_v4.zip -d /root/happywok-v2
 cd /home/xatrix/web/happywok.xatrix.co/private/happy-wok
 cp -a /root/happywok-v2/happy-wok/. .
 mariadb xatrix_happytrix_db < database/update.sql
 npm install --legacy-peer-deps
 npm run test
 npm run build
+ls -l .output/server/index.mjs   # si no existe, NO reinicies (el sitio caería)
 chown -R xatrix:xatrix /home/xatrix/web/happywok.xatrix.co/private/happy-wok
 chmod 600 .env
 systemctl restart happywok.service

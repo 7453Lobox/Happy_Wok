@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ArrowLeft, Minus, Plus, ShoppingBag, Sparkles, Trash2, X } from "lucide-react";
+import { uid } from "@/lib/uid";
 import { MENU as BASE_MENU, SEDES, fmt, type MenuItem } from "@/data/menu";
 import { publicMenu } from "@/lib/menu-merge";
 import { tipFor } from "@/lib/pos";
@@ -11,6 +12,7 @@ import { useCart } from "@/lib/cart";
 import { buildMessage, checkoutSchema, lineName, lineTotal, type Checkout } from "@/lib/order";
 import { playCartToggleSound, playClickSound, playOrderSuccessSound } from "@/lib/sfx";
 import { submitOrder } from "@/lib/dashboard.functions";
+import { tableFromParam } from "@/lib/qr-url";
 
 type Form = { name: string; phone: string; delivery: "mesa" | "domicilio" | "recoger"; table: string; address: string; payment: "Nequi" | "Bancolombia" | "Efectivo"; cashWith: string; notes: string };
 const EMPTY: Form = { name: "", phone: "", delivery: "domicilio", table: "", address: "", payment: "Nequi", cashWith: "", notes: "" };
@@ -48,6 +50,13 @@ export function CartDrawer() {
 
   useEffect(() => {
     try { const s = localStorage.getItem("hw-client"); if (s) setF((p) => ({ ...p, ...JSON.parse(s) })); } catch { /* ignore */ }
+    // Table QR (/carta?mesa=5): the order opens with that table chosen, for this visit.
+    try {
+      const fromQr = tableFromParam(new URLSearchParams(window.location.search).get("mesa"));
+      if (fromQr) sessionStorage.setItem("hw-mesa", fromQr);
+      const mesa = tableFromParam(sessionStorage.getItem("hw-mesa"));
+      if (mesa) setF((p) => ({ ...p, delivery: "mesa", table: mesa }));
+    } catch { /* ignore */ }
   }, []);
   useEffect(() => {
     if (!open) return;
@@ -97,7 +106,7 @@ export function CartDrawer() {
     if (!sede || lines.length === 0) return;
     setSending(true);
     try {
-      token.current ||= crypto.randomUUID();
+      token.current ||= uid();
       const saved = await saveOrder({ data: { clientToken: token.current, checkout: c, lines, ...(tipAmount > 0 ? { tip: { percent: tipPercent, amount: tipAmount } } : {}) } });
       if (!saved.ok) { toast.error(saved.error); return; }
       // The order code goes in the message so the till can confirm it arrived by WhatsApp.

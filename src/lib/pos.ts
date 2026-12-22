@@ -1,3 +1,5 @@
+import { DEFAULT_ZONES, type TableZone } from "./mesas";
+
 /**
  * Caja, cocina y domicilios: shared types and pure rules (used by the server, the panel and tests).
  */
@@ -8,8 +10,9 @@ export type Modules = {
   /** Kitchen screen (tablet or TV) with the three states. */
   cocina: boolean;
   domicilios: boolean;
-  /** Next phases: shown as "Próximamente". */
+  /** Waiter app: table map, table accounts and rounds (needs Caja). */
   mesero: boolean;
+  /** Next phase: shown as "Próximamente". */
   facturacion: boolean;
 };
 export const DEFAULT_MODULES: Modules = { caja: false, cocina: false, domicilios: false, mesero: false, facturacion: false };
@@ -17,7 +20,7 @@ export const MODULE_INFO: { key: keyof Modules; name: string; desc: string; soon
   { key: "caja", name: "Caja", desc: "Confirmar por código, comandas impresas, cobro mixto, propina, comprobante de caja y cierre." },
   { key: "cocina", name: "Pantalla de cocina", desc: "Tablero Pendiente · En preparación · Terminado en una tablet o televisor." },
   { key: "domicilios", name: "Domicilios", desc: "Rol Domiciliario, asignación desde caja y liquidación del efectivo." },
-  { key: "mesero", name: "Mesero", desc: "App de toma de pedidos, mapa de mesas y rondas.", soon: true },
+  { key: "mesero", name: "Mesero", desc: "App del mesero en el celular: mapa de mesas, rondas a cocina, cuenta por mesa y dividir la cuenta." },
   { key: "facturacion", name: "Facturación electrónica", desc: "Emisión ante la DIAN con proveedor tecnológico.", soon: true },
 ];
 
@@ -35,6 +38,8 @@ export type PosSettings = {
   dispatchTicket: boolean;
   /** Voluntary tip choices offered in the cart and at the till. */
   tipOptions: number[];
+  /** Mesero module: dining-room zones and their table numbers. */
+  tableZones: TableZone[];
 };
 export const DEFAULT_POS: PosSettings = {
   kitchenScreen: false,
@@ -45,6 +50,7 @@ export const DEFAULT_POS: PosSettings = {
   footer: "¡Gracias! Sabemos lo que te hará feliz",
   dispatchTicket: true,
   tipOptions: [5, 10],
+  tableZones: DEFAULT_ZONES,
 };
 
 export const PAY_METHODS = ["efectivo", "tarjeta", "nequi", "bancolombia", "daviplata", "transferencia"] as const;

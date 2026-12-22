@@ -3,7 +3,8 @@
  * With the "Conector de impresoras Happy Wok" running, tickets go straight to each printer in ESC/POS;
  * without it, the browser's print window opens as a fallback.
  */
-import { toEscPos, toHtml, type CodePage, type Ticket } from "./tickets";
+import { toEscPos, toHtml, type CodePage, type Raster, type Ticket } from "./tickets";
+import logoSrc from "@/assets/logo.png";
 
 export type PrinterTarget = { type: "system"; name: string } | { type: "network"; host: string; port: number };
 export type PrinterRole = "receipt" | "kitchen" | "dispatch";
@@ -80,6 +81,41 @@ async function sendRaw(c: PrinterConfig, target: PrinterTarget, bytes: Uint8Arra
   }
 }
 
+const logoUrl = () => new URL(logoSrc, window.location.href).href;
+const rasters = new Map<number, Promise<Raster | null>>();
+/** Logo as a 1-bit raster for the thermal printer: 280 dots wide on 80 mm paper, 200 on 58 mm. */
+export function logoRaster(width: number): Promise<Raster | null> {
+  const dots = width >= 48 ? 280 : 200;
+  let r = rasters.get(dots);
+  if (!r) {
+    r = new Promise<Raster | null>((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        const h = Math.round((img.naturalHeight / img.naturalWidth) * dots);
+        const cv = document.createElement("canvas");
+        cv.width = dots; cv.height = h;
+        const g = cv.getContext("2d");
+        if (!g) return resolve(null);
+        g.fillStyle = "#fff"; g.fillRect(0, 0, dots, h);
+        g.drawImage(img, 0, 0, dots, h);
+        const px = g.getImageData(0, 0, dots, h).data;
+        const bytesPerRow = Math.ceil(dots / 8);
+        const data = new Uint8Array(bytesPerRow * h);
+        for (let y = 0; y < h; y++) for (let x = 0; x < dots; x++) {
+          const k = (y * dots + x) * 4;
+          // red and gold print black, white stays white
+          if (0.299 * px[k]! + 0.587 * px[k + 1]! + 0.114 * px[k + 2]! < 185) data[y * bytesPerRow + (x >> 3)]! |= 0x80 >> (x & 7);
+        }
+        resolve({ bytesPerRow, height: h, data });
+      };
+      img.onerror = () => resolve(null);
+      img.src = logoUrl();
+    });
+    rasters.set(dots, r);
+  }
+  return r;
+}
+
 /** Browser print window (one dialog). Used when there is no connector or no printer for that role. */
 export function printInBrowser(tickets: Ticket[], width: 48 | 32 = 48) {
   const frame = document.createElement("iframe");
@@ -87,9 +123,11 @@ export function printInBrowser(tickets: Ticket[], width: 48 | 32 = 48) {
   Object.assign(frame.style, { position: "fixed", right: "0", bottom: "0", width: "0", height: "0", border: "0" });
   document.body.appendChild(frame);
   const doc = frame.contentDocument!;
-  doc.open(); doc.write(toHtml(tickets, width)); doc.close();
+  doc.open(); doc.write(toHtml(tickets, width, logoUrl())); doc.close();
   const go = () => { frame.contentWindow?.focus(); frame.contentWindow?.print(); setTimeout(() => frame.remove(), 60_000); };
-  if (doc.readyState === "complete") setTimeout(go, 50); else frame.onload = go;
+  // wait for the logo so it is on the printed page
+  const imgs = [...doc.images].filter((i) => !i.complete).map((i) => new Promise((ok) => { i.onload = i.onerror = ok; }));
+  void Promise.all(imgs).then(() => setTimeout(go, 50));
 }
 
 export type PrintResult = { via: "connector" | "browser" };
@@ -100,8 +138,9 @@ export async function printTicket(role: PrinterRole, ticket: Ticket, opts: { cop
   const width = c.width[role];
   const copies = Math.max(1, Math.min(3, opts.copies ?? c.copies[role]));
   if (c.useConnector && target) {
-    const bytes = toEscPos(ticket, { width, codePage: c.codePage, cut: c.autoCut, drawer: c.openDrawer });
-    for (let k = 0; k < copies; k++) await sendRaw(c, target, k === 0 ? bytes : toEscPos({ ...ticket, drawer: false }, { width, codePage: c.codePage, cut: c.autoCut, drawer: false }));
+    const logo = ticket.logo ? await logoRaster(width) : null;
+    const bytes = toEscPos(ticket, { width, codePage: c.codePage, cut: c.autoCut, drawer: c.openDrawer, logo });
+    for (let k = 0; k < copies; k++) await sendRaw(c, target, k === 0 ? bytes : toEscPos({ ...ticket, drawer: false }, { width, codePage: c.codePage, cut: c.autoCut, drawer: false, logo }));
     return { via: "connector" };
   }
   printInBrowser(Array.from({ length: copies }, () => ticket), width);
