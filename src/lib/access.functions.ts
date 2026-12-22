@@ -1,7 +1,7 @@
 import { createServerFn, createMiddleware } from '@tanstack/react-start';
 import { getCookie, setCookie, getRequest } from '@tanstack/react-start/server';
 import { z } from 'zod';
-import { canEditMenu, canSetStock, canSeeTeam, countedAccounts, assignableRoles, canManage, visibleMembers, MAX_ACCOUNTS, WEAK_PASSWORD_MSG, type TeamRole } from './team-rules';
+import { canEditMenu, canSetStock, canSeeTeam, assignableRoles, canManage, visibleMembers, normalizeLimits, roleCounts, roleFull, limitSlot, ROLE_LABEL, LIMITED_ROLES, MAX_ROLE_LIMIT, WEAK_PASSWORD_MSG, type TeamRole } from './team-rules';
 import { MENU } from '@/data/menu';
 import type { MenuRow } from './menu-merge';
 
@@ -31,7 +31,7 @@ const safeErrors = createMiddleware().server(async ({ next }) => {
 
 export const access = createServerFn({ method: 'POST' })
  .middleware([safeErrors])
- .inputValidator((input: unknown) => z.object({ action: z.enum(['me','login','logout','forgot','reset','changePassword','publicMenu','adminMenu','saveMenu','deleteMenu','stock','team','createMember','setMemberPassword','setMemberRole','setMemberName','setMyName','deleteMember','getQrLogo','setQrLogo']), payload: z.unknown().optional() }).parse(input))
+ .inputValidator((input: unknown) => z.object({ action: z.enum(['me','login','logout','forgot','reset','changePassword','publicMenu','adminMenu','saveMenu','deleteMenu','stock','team','createMember','setMemberPassword','setMemberRole','setMemberName','setMyName','getRoleLimits','setRoleLimits','deleteMember','getQrLogo','setQrLogo']), payload: z.unknown().optional() }).parse(input))
  .handler(async ({ data }) => {
   const { database, rows } = await import('./db.server');
   const { createHash, randomBytes, randomUUID } = await import('node:crypto');
@@ -149,6 +149,21 @@ export const access = createServerFn({ method: 'POST' })
     else { const values=fields.split(',').map(k => k==='deleted' && data.action==='deleteMenu' ? true : d[k as keyof typeof d]); await db.execute(`INSERT INTO menu_items (${fields}) VALUES (${values.map(()=>'?').join(',')}) ON DUPLICATE KEY UPDATE ${fields.split(',').filter(k=>k!=='id').map(k=>`${k}=VALUES(${k})`).join(',')}`,values); }
     return {ok:true};
   }
+  const readLimits = async (c: typeof db | Awaited<ReturnType<typeof db.getConnection>>) => {
+    const [r] = await rows<{value:string|null}>(c,"SELECT value FROM site_settings WHERE `key`='role_limits'");
+    try { return normalizeLimits(r?.value ? JSON.parse(r.value) : null); } catch { return normalizeLimits(null); }
+  };
+  // Super Admin: how many accounts of each role this restaurant may have.
+  if (data.action === 'getRoleLimits' || data.action === 'setRoleLimits') {
+    if (actor.role !== 'superadmin') throw new Error('Sin permiso');
+    if (data.action === 'setRoleLimits') {
+      const n = z.number().int().min(0).max(MAX_ROLE_LIMIT);
+      const d = z.object(Object.fromEntries(LIMITED_ROLES.map((r) => [r, n])) as Record<(typeof LIMITED_ROLES)[number], typeof n>).parse(p);
+      await db.execute("INSERT INTO site_settings(`key`,value) VALUES ('role_limits',?) ON DUPLICATE KEY UPDATE value=VALUES(value)",[JSON.stringify(d)]);
+    }
+    const all = await rows<Member>(db, memberSql);
+    return { limits: await readLimits(db), counts: roleCounts(all) };
+  }
   if (!canSeeTeam(actor.role)) throw new Error('Sin permiso');
   const conn = await db.getConnection();
   try {
@@ -158,11 +173,13 @@ export const access = createServerFn({ method: 'POST' })
     if (!fresh || fresh.role!==actor.role || fresh.session_version!==actor.session_version) throw new Error('La sesión cambió. Inicia sesión de nuevo.');
     const members=await rows<Member>(conn,memberSql);
     const safe=members.map(m=>({id:m.id,email:m.email,name:m.display_name ?? '',role:m.role,lastSignIn:m.lastSignIn}));
-    if(data.action==='team') {await conn.commit(); return {total:countedAccounts(safe),members:visibleMembers(actor.role,safe),assignable:assignableRoles(actor.role,safe)};}
+    const limits=await readLimits(conn);
+    const full=(role:TeamRole,ignore?:string)=>{if(roleFull(role,safe,limits,ignore)){const s=limitSlot(role)!;throw new Error(`No hay cupo para otra cuenta de ${ROLE_LABEL[s]} (límite: ${limits[s]}). Elimina una o pide ampliar el plan.`);}};
+    if(data.action==='team') {await conn.commit(); return {limits,counts:roleCounts(safe),members:visibleMembers(actor.role,safe),assignable:assignableRoles(actor.role,safe)};}
     if(data.action==='createMember') {
       const d=z.object({name:personName,email:z.string().trim().toLowerCase().email().max(255),password:pass,role:roleSchema}).parse(p);
-      if(countedAccounts(safe)>=MAX_ACCOUNTS) throw new Error('Ya se usaron las 4 cuentas disponibles');
       if(!assignableRoles(actor.role,safe).includes(d.role)) throw new Error('No puedes asignar ese rol');
+      full(d.role);
       const id=randomUUID();
       await conn.execute('INSERT INTO accounts(id,email,display_name,password_hash) VALUES (?,?,?,?)',[id,d.email,d.name,await bcrypt.hash(d.password,12)]);
       await conn.execute('INSERT INTO user_roles VALUES (?,?)',[id,d.role]);
@@ -173,7 +190,7 @@ export const access = createServerFn({ method: 'POST' })
       if(data.action==='setMemberName') await conn.execute('UPDATE accounts SET display_name=? WHERE id=?',[personName.parse(d.name),d.id]);
       if(data.action==='deleteMember') await conn.execute('DELETE FROM accounts WHERE id=?',[d.id]);
       if(data.action==='setMemberPassword') {const password=pass.parse(d.password);await conn.execute('UPDATE accounts SET password_hash=? WHERE id=?',[await bcrypt.hash(password,12),d.id]);await invalidate(conn,d.id);await conn.execute('DELETE FROM password_resets WHERE user_id=?',[d.id]);}
-      if(data.action==='setMemberRole') {const role=roleSchema.parse(d.role);if(!assignableRoles(actor.role,safe).includes(role))throw new Error('No puedes asignar ese rol');await conn.execute('UPDATE user_roles SET role=? WHERE user_id=?',[role,d.id]);await invalidate(conn,d.id);}
+      if(data.action==='setMemberRole') {const role=roleSchema.parse(d.role);if(!assignableRoles(actor.role,safe).includes(role))throw new Error('No puedes asignar ese rol');if(limitSlot(role)!==limitSlot(target.role))full(role,d.id);await conn.execute('UPDATE user_roles SET role=? WHERE user_id=?',[role,d.id]);await invalidate(conn,d.id);}
     }
     await conn.commit(); return {ok:true};
   } catch(e) {await conn.rollback(); if(e && typeof e==='object' && 'code' in e && e.code==='ER_DUP_ENTRY')throw new Error('Ese correo ya tiene una cuenta'); throw e;} finally {conn.release();}

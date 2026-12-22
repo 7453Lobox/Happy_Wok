@@ -19,6 +19,11 @@ Suscripción y Pagos funcionan igual que en Cuadrados. **`database/import.sql` c
 ### Fotos
 Solo hay 4 fotos reales (bowl con queso, ejecutivo con crocante, bowl con carne y fachada). Los platos sin foto usan ilustraciones de la marca por categoría. Sube las fotos reales desde **Editar menú → Editar → Subir foto**.
 
+## Novedades v4.3
+- **Cuentas por rol**: límite por rol en lugar del tope único de 4 cuentas. Por defecto: 1 Propietario, 1 Administrador, 2 Caja, 1 Cocina, 3 Mesero y 3 Domiciliario (meseros y domiciliarios ahora también cuentan). Se cambian por restaurante en Super Admin → «Cuentas por rol» (0 a 20). En «Equipo y accesos» se ve el uso de cada rol (ej. «Caja 1/2») y los roles sin cupo aparecen como «(completo)». El servidor también rechaza las cuentas que pasen el límite.
+- Se quitaron los avisos para escribir el nombre; la tarjeta de cada empleado se lee mejor en celular.
+- Sin cambios en la base de datos (los límites se guardan en `site_settings`).
+
 ## Novedades v4.2
 - **Nombres**: cada cuenta tiene nombre (obligatorio al crearla; se edita en Equipo y en «Mi cuenta», antes «Mi contraseña»). Aparece en caja, comprobantes, cocina y mesas.
 - **Cajera**: en el Dashboard solo ve «Hoy» (también lo exige el servidor) y ya no ve «Menú Digital QR».
@@ -108,14 +113,14 @@ Todo se activa por restaurante en **Super Admin → Módulos contratados**. Sin 
 - **Planes nuevos:** Digital Esencial $1.150.000/año · Pro Autogestionable $1.500.000/año + $90.000/mes · Multi-Sedes $2.150.000/año + $650.000 y $90.000/mes por sede adicional. Pro y Multi incluyen la landing principal.
 - Las imágenes hiperrealistas de categorías, platos y el paso 01 se agregan cuando estén generadas (prompts en el documento compartido).
 
-## Actualizar el VPS a v4.2 (sin tocar nginx ni otros sitios)
+## Actualizar el VPS a v4.3 (sin tocar nginx ni otros sitios)
 La app sigue en el puerto 3005 con la plantilla `node-3005`. No cambies nginx ni uses `fuser`.
 Sube el ZIP a `/root/` y ejecuta los pasos por consola. Cada comprobación se detiene si algo no quedó bien: no sigas si una falla.
 
 ```bash
 # 1) Descomprimir en una carpeta temporal y comprobar que es la versión nueva
 rm -rf /root/happywok-new && mkdir -p /root/happywok-new
-unzip -q -o /root/happy-wok-hestia_v4.2.zip -d /root/happywok-new
+unzip -q -o /root/happy-wok-hestia_v4.3.zip -d /root/happywok-new
 ls /root/happywok-new/happy-wok/src/lib/mesas.ts          # si no existe, el ZIP no es el correcto
 
 # 2) Copiar sobre la app y comprobar la copia
@@ -124,7 +129,7 @@ cp -a /root/happywok-new/happy-wok/. .
 grep -c "mesero" src/lib/team-rules.ts                     # debe ser mayor que 0
 
 # 3) Respaldo, base de datos, dependencias, pruebas y compilación
-mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v4.2.sql
+mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v4.3.sql
 mariadb xatrix_happytrix_db < database/update.sql
 mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM user_roles LIKE 'role'"   # debe incluir 'mesero'
 mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM accounts LIKE 'display_name'; SHOW TABLES LIKE 'kitchen_alerts'"   # deben aparecer los dos

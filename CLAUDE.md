@@ -12,18 +12,18 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Carpeta: `/home/xatrix/web/happywok.xatrix.co/private/happy-wok`.
 - Base de datos: MariaDB 11.4, `xatrix_happytrix_db`.
 - Otros sitios en el mismo VPS: Cuadrados Burger :3000, Garden House :3001, menuyapp :3002, mjautopartes :3007.
-- Versión en producción: **v3.2** (el intento de subir v4 no copió los archivos). En GitHub (`main`) está la v4.2; ZIP `happy-wok-hestia_v4.2.zip` generado, pendiente de desplegar con los pasos del README.
+- Versión en producción: **v3.2** (el intento de subir v4 no copió los archivos). En GitHub (`main`) está la v4.3; ZIP `happy-wok-hestia_v4.3.zip` generado, pendiente de desplegar con los pasos del README.
 
 ## Stack
 - TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
 - GSAP (animaciones de scroll: Parallax, Reveal, Pinned, Expand, Horizontal), zod, bcryptjs, jspdf, qrcode.
 - Réplica adaptada de "Cuadrados Burger".
-- Comandos: `npm install --legacy-peer-deps`, `npm run test` (88 pruebas en v4.2; 69 en v3.2), `npm run build`, `npm run account`.
+- Comandos: `npm install --legacy-peer-deps`, `npm run test` (89 pruebas en v4.3; 69 en v3.2), `npm run build`, `npm run account`.
 - Conector de impresoras para Windows en `connector/` (se compila con `connector/build.sh`; genera `public/downloads/Conector-Impresoras-HappyWok.zip`, que sí va en git porque el panel lo ofrece).
 
 ## Funcionalidad
 - Sitio público: landing animada + `/carta` (46 platos, tamaños Medio/Grande, armador Ejecutivo/Personal). Pedidos por WhatsApp con código `#HW-0000`, propina voluntaria, sugerencia de bebida en "Tu pedido". QR de mesas en PDF (2 por hoja carta) con número de mesa y NFC.
-- Panel `/admin`. Roles: SuperAdmin, Propietario, Administrador, Caja, Cocina, Domiciliario, Mesero (no cuenta para el límite de cuentas) y el antiguo "Cocina / Caja".
+- Panel `/admin`. Roles: SuperAdmin, Propietario, Administrador, Caja, Cocina, Domiciliario, Mesero y el antiguo "Cocina / Caja" (ocupa cupo de Caja). Límite de cuentas por rol (v4.3): por defecto 1 Propietario, 1 Administrador, 2 Caja, 1 Cocina, 3 Mesero, 3 Domiciliario; editable en Super Admin (`site_settings.role_limits`, `team-rules.ts`).
 - Pestañas: Dashboard, Caja, Cocina, Mis entregas, Editar menú, Menú Digital QR, Equipo, Ajustes de caja (impresoras), Suscripción, Pagos, Super Admin (datos de prueba, plan y modalidad del sitio, módulos contratados).
 - Fase 1 (v3): Caja (comprobante consecutivo, cobro mixto, propina, comandas, anulación, cierre), pantalla de cocina opcional, domicilios (asignación, ticket de despacho, liquidación), impresión ESC/POS con conector local.
 - Fase 2 (v4), módulo Mesero (requiere Caja):
@@ -78,7 +78,7 @@ systemctl restart happywok.service
 ## Pendientes conocidos
 - Probar el conector de impresoras (.exe) en el PC de caja con la impresora real del cliente (modelo aún desconocido).
 - Revisar el responsive en móviles.
-- Desplegar v4.2 en el VPS con los pasos del README (verifican la copia antes de seguir).
+- Desplegar v4.3 en el VPS con los pasos del README (verifican la copia antes de seguir).
 - Super Admin «Planes y precios» editables: plan propuesto, esperando respuestas del usuario.
 - Fase 3: facturación electrónica, basada en la configuración del proyecto BistroBar (interruptor de activación, proveedor Factus/Alegra/Siigo, resolución, prefijo y rango; impuesto al consumo 8 % configurable).
 - Nueva propuesta comercial en PDF con precios vigentes, página de módulos, comparación con Fudo y validez de 7 días.

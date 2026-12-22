@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { countedAccounts, MAX_ACCOUNTS, assignableRoles, canCreate, canDeliver, canEditMenu, canManage, canSetStock, canUseCaja, canUseKitchen, canVoid, canWait, visibleMembers } from "@/lib/team-rules";
+import { DEFAULT_ROLE_LIMITS, normalizeLimits, roleCounts, roleFull, assignableRoles, canDeliver, canEditMenu, canManage, canSetStock, canUseCaja, canUseKitchen, canVoid, canWait, visibleMembers } from "@/lib/team-rules";
 
 describe("team access", () => {
-  it("allows at most 4 restaurant accounts, superadmin not counted", () => {
-    expect(MAX_ACCOUNTS).toBe(4);
-    expect(canCreate(3)).toBe(true);
-    expect(canCreate(4)).toBe(false);
-    expect(countedAccounts([{ role: "superadmin" }, { role: "owner" }, { role: "staff" }])).toBe(2);
+  it("limits accounts per role (owner apart from admin), superadmin never counted", () => {
+    expect(DEFAULT_ROLE_LIMITS).toEqual({ owner: 1, admin: 1, caja: 2, cocina: 1, mesero: 3, domiciliario: 3 });
+    const list = [{ id: "s", role: "superadmin" as const }, { id: "o", role: "owner" as const }, { id: "a", role: "admin" as const }, { id: "c1", role: "caja" as const }, { id: "st", role: "staff" as const }];
+    expect(roleCounts(list)).toEqual({ owner: 1, admin: 1, caja: 2, cocina: 0, mesero: 0, domiciliario: 0 });
+    expect(roleFull("admin", list, DEFAULT_ROLE_LIMITS)).toBe(true);
+    expect(roleFull("caja", list, DEFAULT_ROLE_LIMITS)).toBe(true); // the old Cocina / Caja uses a Caja place
+    expect(roleFull("caja", list, DEFAULT_ROLE_LIMITS, "c1")).toBe(false); // the same cashier changing role
+    expect(roleFull("cocina", list, DEFAULT_ROLE_LIMITS)).toBe(false);
+    expect(roleFull("superadmin", list, DEFAULT_ROLE_LIMITS)).toBe(false);
+    expect(roleFull("mesero", [1, 2, 3].map((i) => ({ id: `m${i}`, role: "mesero" as const })), DEFAULT_ROLE_LIMITS)).toBe(true);
+  });
+  it("limits edited by Super Admin are kept within 0-20", () => {
+    expect(normalizeLimits({ caja: 5, mesero: 0, cocina: 99, admin: -1, owner: "x" })).toEqual({ owner: 1, admin: 1, caja: 5, cocina: 1, mesero: 0, domiciliario: 3 });
   });
   it("superadmin is hidden from everyone else and cannot be touched", () => {
     const list = [{ role: "superadmin" as const }, { role: "owner" as const }];
@@ -39,9 +47,8 @@ describe("team access", () => {
     expect(canVoid("caja")).toBe(false);
     expect(canVoid("admin")).toBe(true);
     expect(canManage("admin", "domiciliario")).toBe(true);
-    expect(countedAccounts([{ role: "owner" }, { role: "domiciliario" }, { role: "caja" }])).toBe(2);
   });
-  it("mesero role: tables only, outside the account limit", () => {
+  it("mesero role: tables only", () => {
     expect(canWait("mesero")).toBe(true);
     expect(canWait("caja")).toBe(true);
     expect(canWait("admin")).toBe(true);
@@ -51,7 +58,6 @@ describe("team access", () => {
     expect(canSetStock("mesero")).toBe(false);
     expect(canVoid("mesero")).toBe(false);
     expect(canManage("admin", "mesero")).toBe(true);
-    expect(countedAccounts([{ role: "owner" }, { role: "mesero" }, { role: "mesero" }, { role: "caja" }])).toBe(2);
   });
 });
 

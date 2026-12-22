@@ -35,7 +35,6 @@ export function MyPassword({ email, name }: { email: string; name: string }) {
     <div className="max-w-md space-y-4 rounded-b-2xl rounded-tr-2xl border bg-card p-5">
     <form onSubmit={saveName} className="space-y-2">
       <h3 className="text-base">Mi nombre</h3>
-      <p className="text-sm text-muted-foreground">Aparece en el panel, en los comprobantes y en la caja para saber quién hizo cada cosa ({email}).</p>
       <div className="flex flex-wrap gap-2">
         <input className="adm-field min-w-[200px] flex-1" placeholder="Nombre y apellido" aria-label="Mi nombre" maxLength={60} value={myName} onChange={(e) => setMyName(e.target.value)} />
         <button className="btn-fire" disabled={savingName}>{savingName ? "Guardando…" : "Guardar"}</button>

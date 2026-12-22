@@ -223,7 +223,6 @@ function Admin() {
       <ConfirmDialog open={!!toRemove} title="¿Eliminar este plato?" text={toRemove ? `"${toRemove.name}" dejará de aparecer en la carta.` : ""}
         onCancel={() => setToRemove(null)} onConfirm={() => { if (toRemove) del.mutate(toRemove); setToRemove(null); }} />
       <main className="mx-auto max-w-6xl px-4 py-6">
-        {r && role.data && !role.data.name && tab !== "me" && <button className="mb-3 w-full rounded-xl border border-[var(--amber)] bg-[var(--card2)] px-4 py-2 text-left text-sm" onClick={() => setTab("me")}>Escribe tu nombre en <b>Mi cuenta</b> para que el equipo sepa quién eres.</button>}
         {tab !== "dashboard" && <h2 className="mb-2 text-xl text-[var(--amber)] sm:hidden">{tabs.find(([k]) => k === tab)?.[1]}</h2>}
         <div className="adm-tabs hidden flex-wrap gap-1 sm:flex">
           {tabs.map(([k, label]) => (

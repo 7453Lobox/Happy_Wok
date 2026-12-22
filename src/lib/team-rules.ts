@@ -1,14 +1,35 @@
 /** Panel access rules. Pure so they can be tested and shared by UI and server. */
 export type TeamRole = "superadmin" | "owner" | "admin" | "staff" | "caja" | "cocina" | "domiciliario" | "mesero";
 
-/** Restaurant accounts allowed; the hidden developer account is not counted. */
-export const MAX_ACCOUNTS = 4;
+/** Accounts allowed per role (the hidden developer account never counts). Super Admin can change them per restaurant. */
+export type LimitedRole = "owner" | "admin" | "caja" | "cocina" | "mesero" | "domiciliario";
+export const LIMITED_ROLES: LimitedRole[] = ["owner", "admin", "caja", "cocina", "mesero", "domiciliario"];
+export type RoleLimits = Record<LimitedRole, number>;
+export const DEFAULT_ROLE_LIMITS: RoleLimits = { owner: 1, admin: 1, caja: 2, cocina: 1, mesero: 3, domiciliario: 3 };
+export const MAX_ROLE_LIMIT = 20;
+/** Quota a role uses; the older "Cocina / Caja" (staff) uses a Caja place. */
+export const limitSlot = (r: TeamRole): LimitedRole | null => (r === "superadmin" ? null : r === "staff" ? "caja" : r);
+export function normalizeLimits(v: unknown): RoleLimits {
+  const o = v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+  return Object.fromEntries(LIMITED_ROLES.map((r) => {
+    const n = Number(o[r]);
+    return [r, Number.isInteger(n) && n >= 0 && n <= MAX_ROLE_LIMIT ? n : DEFAULT_ROLE_LIMITS[r]];
+  })) as RoleLimits;
+}
+export function roleCounts(list: { role: TeamRole; id?: string }[], ignoreId?: string): RoleLimits {
+  const c = Object.fromEntries(LIMITED_ROLES.map((r) => [r, 0])) as RoleLimits;
+  for (const m of list) { const s = limitSlot(m.role); if (s && m.id !== ignoreId) c[s]++; }
+  return c;
+}
+/** True when no more accounts of this role fit (ignoreId: the account that is changing role). */
+export function roleFull(role: TeamRole, list: { role: TeamRole; id?: string }[], limits: RoleLimits, ignoreId?: string): boolean {
+  const s = limitSlot(role);
+  return !!s && roleCounts(list, ignoreId)[s] >= limits[s];
+}
 
 export const WEAK_PASSWORD_MSG = "La contraseña es muy débil. Debe tener al menos 8 caracteres e incluir mayúsculas, minúsculas, números y símbolos.";
 export const PASSWORD_HINT = "Mínimo 8 caracteres con mayúsculas, minúsculas, números y símbolos (ej. Cocina#2026).";
 export const isWeakPasswordError = (msg: string | undefined) => !!msg && /weak|pwned|leaked|easy to guess|known to be/i.test(msg);
-/** Accounts that count toward the limit: the developer account, delivery riders and waiters never do. */
-export const countedAccounts = (list: { role: TeamRole }[]) => list.filter((m) => m.role !== "superadmin" && m.role !== "domiciliario" && m.role !== "mesero").length;
 
 export const ROLE_LABEL: Record<TeamRole, string> = {
   superadmin: "SuperAdmin",
@@ -63,4 +84,3 @@ export function canManage(actor: TeamRole | null | undefined, target: TeamRole):
 export const visibleMembers = <T extends { role: TeamRole }>(actor: TeamRole | null | undefined, list: T[]) =>
   actor === "superadmin" ? list : list.filter((m) => m.role !== "superadmin");
 
-export const canCreate = (count: number) => count < MAX_ACCOUNTS;

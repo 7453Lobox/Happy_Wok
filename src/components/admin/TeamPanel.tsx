@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { KeyRound, Pencil, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { createMember, deleteMember, listTeam, setMemberName, setMemberPassword, setMemberRole } from "@/lib/team.functions";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { MAX_ACCOUNTS, PASSWORD_HINT, ROLE_LABEL, canManage, type TeamRole } from "@/lib/team-rules";
+import { LIMITED_ROLES, PASSWORD_HINT, ROLE_LABEL, canManage, limitSlot, type TeamRole } from "@/lib/team-rules";
 import { PasswordField } from "./PasswordField";
 
 const DESC: Record<TeamRole, string> = {
@@ -15,8 +15,8 @@ const DESC: Record<TeamRole, string> = {
   staff: "Cocina y caja juntas (rol anterior): Caja, cocina y Disponible / Agotado.",
   caja: "Confirma pedidos, envía comandas, cobra y hace el cierre de caja.",
   cocina: "Ve la pantalla de cocina y marca platos como Disponible o Agotado.",
-  domiciliario: "Solo ve sus entregas. No cuenta en el límite de cuentas.",
-  mesero: "Abre mesas, toma pedidos por rondas y pide la cuenta desde el celular. No cuenta en el límite de cuentas.",
+  domiciliario: "Solo ve sus entregas.",
+  mesero: "Abre mesas, toma pedidos por rondas y pide la cuenta desde el celular.",
 };
 
 export function TeamPanel({ me }: { me: TeamRole }) {
@@ -45,15 +45,23 @@ export function TeamPanel({ me }: { me: TeamRole }) {
   const nameM = useMutation({ mutationFn: (id: string) => setName({ data: { id, name: editName } }), onSuccess: () => { toast.success("Nombre actualizado"); setNameFor(null); refresh(); }, onError: err });
   const delM = useMutation({ mutationFn: (id: string) => del({ data: { id } }), onSuccess: () => { toast.success("Acceso eliminado"); refresh(); }, onError: err });
 
-  const total = q.data?.total ?? 0;
-  const full = total >= MAX_ACCOUNTS;
   const roles = q.data?.assignable ?? [];
+  const limits = q.data?.limits, counts = q.data?.counts;
+  // A role is full when its quota (set in Super Admin) is used; changing to a role with the same quota is allowed.
+  const isFull = (r: TeamRole, from?: TeamRole) => { const s = limitSlot(r); return !!s && !!limits && !!counts && (!from || limitSlot(from) !== s) && counts[s] >= limits[s]; };
+  const free = roles.filter((r) => !isFull(r));
+  const full = roles.length > 0 && free.length === 0;
+  useEffect(() => { if (free.length && !free.includes(role)) setR(free[0]!); }, [free.join(","), role]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <section className="space-y-5 rounded-b-2xl rounded-tr-2xl border bg-card p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg">Equipo y accesos</h2>
-        <span className={`rounded-full px-3 py-1 text-sm font-semibold ${full ? "bg-destructive text-foreground" : "bg-[var(--card2)]"}`}>{total} de {MAX_ACCOUNTS} cuentas en uso</span>
+        {limits && counts && <div className="flex flex-wrap gap-1.5">
+          {LIMITED_ROLES.filter((r) => limits[r] > 0 || counts[r] > 0).map((r) => (
+            <span key={r} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${counts[r] >= limits[r] ? "bg-destructive text-foreground" : "bg-[var(--card2)]"}`}>{ROLE_LABEL[r]} {counts[r]}/{limits[r]}</span>
+          ))}
+        </div>}
       </div>
 
       {q.isLoading ? <p className="text-muted-foreground">Cargando equipo…</p> : q.isError ? <p className="text-destructive">No se pudo cargar el equipo.</p> : (
@@ -64,14 +72,14 @@ export function TeamPanel({ me }: { me: TeamRole }) {
               <article key={m.id} className="rounded-xl border bg-[var(--card2)] p-3 space-y-2">
                 <div className="flex flex-wrap items-center gap-3">
                   <ShieldCheck size={18} className="text-[var(--amber)]" />
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-[12rem] flex-1">
                     <p className="truncate font-semibold">{m.name || <span className="text-destructive">Sin nombre</span>}</p>
                     <p className="truncate text-xs text-muted-foreground">{m.email}</p>
                     <p className="text-xs text-muted-foreground">{ROLE_LABEL[m.role]} · {DESC[m.role]}</p>
                   </div>
                   {can && roles.length > 1 && (
                     <select aria-label="Rol" className="rounded-md border bg-card px-2 py-1 text-sm" value={m.role} onChange={(e) => roleM.mutate({ id: m.id, role: e.target.value as TeamRole })}>
-                      {[m.role, ...roles.filter((x) => x !== m.role)].map((x) => <option key={x} value={x}>{ROLE_LABEL[x]}</option>)}
+                      {[m.role, ...roles.filter((x) => x !== m.role)].map((x) => <option key={x} value={x} disabled={x !== m.role && isFull(x, m.role)}>{ROLE_LABEL[x]}{x !== m.role && isFull(x, m.role) ? " (completo)" : ""}</option>)}
                     </select>
                   )}
                   {can && <button className="btn-ghost" onClick={() => { setNameFor(nameFor === m.id ? null : m.id); setEditName(m.name); }}><Pencil size={15} /> Nombre</button>}
@@ -101,16 +109,16 @@ export function TeamPanel({ me }: { me: TeamRole }) {
       {roles.length > 0 && (
         <form className="space-y-3 rounded-xl border p-4" onSubmit={(e) => { e.preventDefault(); if (name.trim().length < 2) { toast.error("Escribe el nombre del empleado"); return; } if (pw.length < 8) { toast.error("La contraseña temporal debe tener al menos 8 caracteres"); return; } add.mutate(); }}>
           <h3 className="flex items-center gap-2 text-base"><UserPlus size={17} /> Crear acceso</h3>
-          {full ? <p className="text-sm text-muted-foreground">Ya se usaron las {MAX_ACCOUNTS} cuentas. Elimina una para crear otra.</p> : <>
+          {full ? <p className="text-sm text-muted-foreground">Ya se usaron todas las cuentas disponibles. Elimina una para crear otra.</p> : <>
             <div className="grid gap-3 sm:grid-cols-2">
               <input className="adm-field" placeholder="Nombre y apellido" aria-label="Nombre del empleado" maxLength={60} value={name} onChange={(e) => setNewName(e.target.value)} />
               <input className="adm-field" type="email" placeholder="Correo del empleado" aria-label="Correo del empleado" value={email} onChange={(e) => setEmail(e.target.value)} />
               <PasswordField value={pw} onChange={setPwd} placeholder="Contraseña temporal" />
               <select className="adm-field" aria-label="Rol" value={role} onChange={(e) => setR(e.target.value as TeamRole)}>
-                {roles.map((x) => <option key={x} value={x}>{ROLE_LABEL[x]}</option>)}
+                {roles.map((x) => <option key={x} value={x} disabled={isFull(x)}>{ROLE_LABEL[x]}{isFull(x) ? " (completo)" : ""}</option>)}
               </select>
             </div>
-            <p className="text-xs text-muted-foreground">{PASSWORD_HINT} {DESC[role]} El empleado podrá cambiar su contraseña en "Mi contraseña".</p>
+            <p className="text-xs text-muted-foreground">{PASSWORD_HINT} {DESC[role]} El empleado podrá cambiar su contraseña en "Mi cuenta".</p>
             <button className="btn-fire" disabled={add.isPending}>{add.isPending ? "Creando…" : "Crear acceso"}</button>
           </>}
         </form>

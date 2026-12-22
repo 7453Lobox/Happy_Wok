@@ -7,6 +7,7 @@ import { CLEAR_ALL_PHRASE, demoAdmin } from "@/lib/demo.functions";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { PlanModePanel } from "@/components/admin/PlanModePanel";
 import { ModulesPanel } from "@/components/admin/pos/ModulesPanel";
+import { RoleLimitsPanel } from "@/components/admin/RoleLimitsPanel";
 
 /** SuperAdmin only: sample data for the Dashboard and the full reset of orders. */
 export function SuperAdminPanel() {
@@ -41,6 +42,7 @@ export function SuperAdminPanel() {
 
       <PlanModePanel />
       <ModulesPanel />
+      <RoleLimitsPanel />
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="sa-stat"><Database size={20} /><div><b>{s ? s.real : "…"}</b><span>pedidos reales</span></div></div>
