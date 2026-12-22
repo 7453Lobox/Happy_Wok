@@ -12,13 +12,13 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Carpeta: `/home/xatrix/web/happywok.xatrix.co/private/happy-wok`.
 - Base de datos: MariaDB 11.4, `xatrix_happytrix_db`.
 - Otros sitios en el mismo VPS: Cuadrados Burger :3000, Garden House :3001, menuyapp :3002, mjautopartes :3007.
-- Versión en producción: **v3.2** (el intento de subir v4 no copió los archivos). En GitHub (`main`) está la v4.3; ZIP `happy-wok-hestia_v4.3.zip` generado, pendiente de desplegar con los pasos del README.
+- Versión en producción: **v3.2** (el intento de subir v4 no copió los archivos). En GitHub (`main`) está la v5.0 (Fase 3 facturación electrónica); ZIP `happy-wok-hestia_v5.0.zip` generado, pendiente de desplegar con los pasos del README.
 
 ## Stack
 - TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
 - GSAP (animaciones de scroll: Parallax, Reveal, Pinned, Expand, Horizontal), zod, bcryptjs, jspdf, qrcode.
 - Réplica adaptada de "Cuadrados Burger".
-- Comandos: `npm install --legacy-peer-deps`, `npm run test` (89 pruebas en v4.3; 69 en v3.2), `npm run build`, `npm run account`.
+- Comandos: `npm install --legacy-peer-deps`, `npm run test` (101 pruebas en v5.0; 69 en v3.2), `npm run build`, `npm run account`.
 - Conector de impresoras para Windows en `connector/` (se compila con `connector/build.sh`; genera `public/downloads/Conector-Impresoras-HappyWok.zip`, que sí va en git porque el panel lo ofrece).
 
 ## Funcionalidad
@@ -33,6 +33,11 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
   - El comprobante lleva el logo (`Ticket.logo`; ESC/POS con imagen GS v 0, generada en `printing.ts`); la comanda y la precuenta no.
   - v4.2: nombre por cuenta (`accounts.display_name`; en SQL usar `nameSql()` de `pos.server.ts`), cobro del domiciliario (`orders.courier_collected_*`, acción `collect`), liquidación con vista previa (`settlePreview`), bitácora de efectivo pendiente, alertas de cocina (`kitchen_alerts`, módulo Cocina), mesas unidas (`table_tabs.extra_tables`, `setExtras`), cajera solo «Hoy» (`canSeeAllPeriods`) y sin QR (`canSeeQr`).
   - iPhone: `__root.tsx` pone `maximum-scale=1` solo en iOS (evita el zoom al escribir); todos los campos miden 16 px en móvil.
+- Fase 3 (v5.0), módulo Facturación electrónica (requiere Caja), proveedor Factus V2 (Alegra/Siigo próximamente):
+  - `src/lib/einvoice.ts` (reglas puras: documento Factus, impuesto incluido, cliente, resolución) y `src/lib/einvoice.server.ts` (cola en tabla `einvoices`, cliente HTTP, credenciales cifradas AES-256-GCM con `FE_SECRET_KEY`, reintentos desde el polling de Caja).
+  - Configuración en `site_settings` (`einvoice`, `einvoice_secret`). `FACTUS_BASE_URL` en el entorno solo para pruebas locales con un servidor simulado.
+  - Pantallas: `EInvoiceSetup.tsx` (Super Admin), `EInvoiceQueue.tsx` (pendientes y etiqueta por comprobante), opción de datos del cliente en `ChargeDialog`.
+  - Pendiente: validar contra el sandbox real de Factus (claves exactas del QR y formato de errores).
   - En código de cliente usar `uid()` de `src/lib/uid.ts`, no `crypto.randomUUID` (no existe sin https, por ejemplo al probar en la red local).
 
 ## Precios vigentes (fuente: `src/lib/billing.ts`)
@@ -78,8 +83,8 @@ systemctl restart happywok.service
 ## Pendientes conocidos
 - Probar el conector de impresoras (.exe) en el PC de caja con la impresora real del cliente (modelo aún desconocido).
 - Revisar el responsive en móviles.
-- Desplegar v4.3 en el VPS con los pasos del README (verifican la copia antes de seguir).
+- Desplegar v5.0 en el VPS con los pasos del README (verifican la copia antes de seguir).
 - Super Admin «Planes y precios» editables: plan propuesto, esperando respuestas del usuario.
-- Fase 3: facturación electrónica, basada en la configuración del proyecto BistroBar (interruptor de activación, proveedor Factus/Alegra/Siigo, resolución, prefijo y rango; impuesto al consumo 8 % configurable).
+- Fase 3: hecha con Factus; falta probar con credenciales del sandbox real e implementar Alegra y Siigo.
 - Nueva propuesta comercial en PDF con precios vigentes, página de módulos, comparación con Fudo y validez de 7 días.
 - Del README: 2FA para "Borrar todos los pedidos", límite de peticiones (configurar en Cloudflare/Hestia), fechas reales de suscripción y credenciales Wompi.

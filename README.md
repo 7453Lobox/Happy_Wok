@@ -19,6 +19,16 @@ Suscripción y Pagos funcionan igual que en Cuadrados. **`database/import.sql` c
 ### Fotos
 Solo hay 4 fotos reales (bowl con queso, ejecutivo con crocante, bowl con carne y fachada). Los platos sin foto usan ilustraciones de la marca por categoría. Sube las fotos reales desde **Editar menú → Editar → Subir foto**.
 
+## Novedades v5.0 · Fase 3: Facturación electrónica (módulo)
+- Módulo «Facturación electrónica» (necesita Caja), con proveedor tecnológico **Factus** (Alegra y Siigo: próximamente). Happy Wok no habla con la DIAN: Factus numera, firma, reporta y devuelve número, CUFE y QR.
+- **Super Admin → Facturación electrónica**: ambiente (pruebas o producción), credenciales del proveedor (cifradas con `FE_SECRET_KEY`, nunca se vuelven a mostrar), «Probar conexión» que trae los rangos de numeración, resolución DIAN, emisor (razón social, NIT) e impuesto al consumo (8 % incluido en los precios por defecto). Avisa si quedan pocos números o la resolución está por vencer.
+- **Cobro** (pedidos y mesas, también por partes): «Consumidor final» o «Con datos del cliente» (CC, NIT, CE, pasaporte, PPT; correo para que le llegue la factura). La propina voluntaria no entra en la factura.
+- **Comprobante**: número de factura, NIT, impuesto incluido, resolución, CUFE y QR (impresora térmica y navegador). En pruebas: «SIN VALIDEZ FISCAL».
+- **Nunca bloquea la venta**: si el proveedor no responde, la factura queda pendiente y se reintenta sola; en Caja aparece «Facturas electrónicas por enviar» con «Reintentar». Al anular un comprobante facturado se emite la nota crédito. El cierre muestra emitidas y pendientes.
+- Base de datos (`update.sql`): tabla `einvoices` con la collation de `receipts`.
+- Nuevo en `.env`: `FE_SECRET_KEY` (ver pasos del VPS).
+- Corrección: el ticket ya no corta las palabras más largas que el papel (las divide).
+
 ## Novedades v4.3
 - **Cuentas por rol**: límite por rol en lugar del tope único de 4 cuentas. Por defecto: 1 Propietario, 1 Administrador, 2 Caja, 1 Cocina, 3 Mesero y 3 Domiciliario (meseros y domiciliarios ahora también cuentan). Se cambian por restaurante en Super Admin → «Cuentas por rol» (0 a 20). En «Equipo y accesos» se ve el uso de cada rol (ej. «Caja 1/2») y los roles sin cupo aparecen como «(completo)». El servidor también rechaza las cuentas que pasen el límite.
 - Se quitaron los avisos para escribir el nombre; la tarjeta de cada empleado se lee mejor en celular.
@@ -113,26 +123,27 @@ Todo se activa por restaurante en **Super Admin → Módulos contratados**. Sin 
 - **Planes nuevos:** Digital Esencial $1.150.000/año · Pro Autogestionable $1.500.000/año + $90.000/mes · Multi-Sedes $2.150.000/año + $650.000 y $90.000/mes por sede adicional. Pro y Multi incluyen la landing principal.
 - Las imágenes hiperrealistas de categorías, platos y el paso 01 se agregan cuando estén generadas (prompts en el documento compartido).
 
-## Actualizar el VPS a v4.3 (sin tocar nginx ni otros sitios)
+## Actualizar el VPS a v5.0 (sin tocar nginx ni otros sitios)
 La app sigue en el puerto 3005 con la plantilla `node-3005`. No cambies nginx ni uses `fuser`.
 Sube el ZIP a `/root/` y ejecuta los pasos por consola. Cada comprobación se detiene si algo no quedó bien: no sigas si una falla.
 
 ```bash
 # 1) Descomprimir en una carpeta temporal y comprobar que es la versión nueva
 rm -rf /root/happywok-new && mkdir -p /root/happywok-new
-unzip -q -o /root/happy-wok-hestia_v4.3.zip -d /root/happywok-new
-ls /root/happywok-new/happy-wok/src/lib/mesas.ts          # si no existe, el ZIP no es el correcto
+unzip -q -o /root/happy-wok-hestia_v5.0.zip -d /root/happywok-new
+ls /root/happywok-new/happy-wok/src/lib/einvoice.server.ts   # si no existe, el ZIP no es el correcto
 
 # 2) Copiar sobre la app y comprobar la copia
 cd /home/xatrix/web/happywok.xatrix.co/private/happy-wok    # siempre volver a entrar
 cp -a /root/happywok-new/happy-wok/. .
-grep -c "mesero" src/lib/team-rules.ts                     # debe ser mayor que 0
+grep -c "queueInvoice" src/lib/pos.server.ts               # debe ser mayor que 0
 
 # 3) Respaldo, base de datos, dependencias, pruebas y compilación
-mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v4.3.sql
+mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v5.0.sql
 mariadb xatrix_happytrix_db < database/update.sql
 mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM user_roles LIKE 'role'"   # debe incluir 'mesero'
-mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM accounts LIKE 'display_name'; SHOW TABLES LIKE 'kitchen_alerts'"   # deben aparecer los dos
+mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM accounts LIKE 'display_name'; SHOW TABLES LIKE 'kitchen_alerts'; SHOW TABLES LIKE 'einvoices'"   # deben aparecer los tres
+grep -q '^FE_SECRET_KEY=.\{32,\}' .env || echo "FE_SECRET_KEY=$(openssl rand -hex 32)" >> .env   # solo la crea si falta; no la cambies después
 npm install --legacy-peer-deps
 npm run test
 npm run build

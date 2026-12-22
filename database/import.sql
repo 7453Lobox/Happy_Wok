@@ -178,6 +178,34 @@ CREATE TABLE IF NOT EXISTS kitchen_alerts (
   seen_by CHAR(36) NULL,
   INDEX idx_kitchen_alerts (seen_at, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS einvoices (
+  id CHAR(36) PRIMARY KEY,
+  receipt_id CHAR(36) NOT NULL,
+  reference VARCHAR(40) NOT NULL,
+  status VARCHAR(12) NOT NULL DEFAULT 'pending',
+  payload MEDIUMTEXT NOT NULL,
+  environment VARCHAR(12) NOT NULL DEFAULT 'sandbox',
+  customer_name VARCHAR(120) NOT NULL DEFAULT '',
+  number VARCHAR(30) NULL,
+  cufe VARCHAR(120) NULL,
+  qr_url VARCHAR(500) NULL,
+  public_url VARCHAR(500) NULL,
+  last_error VARCHAR(500) NOT NULL DEFAULT '',
+  attempts INT UNSIGNED NOT NULL DEFAULT 0,
+  next_try_at DATETIME(3) NOT NULL,
+  created_at DATETIME(3) NOT NULL,
+  issued_at DATETIME(3) NULL,
+  void_reason VARCHAR(160) NULL,
+  credit_status VARCHAR(12) NULL,
+  credit_number VARCHAR(30) NULL,
+  credit_cufe VARCHAR(120) NULL,
+  credit_error VARCHAR(500) NOT NULL DEFAULT '',
+  credit_attempts INT UNSIGNED NOT NULL DEFAULT 0,
+  credit_at DATETIME(3) NULL,
+  UNIQUE KEY uq_einvoices_receipt (receipt_id),
+  INDEX idx_einvoices_due (status, next_try_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE IF NOT EXISTS courier_settlements (
   id CHAR(36) PRIMARY KEY,
   courier_id CHAR(36) NOT NULL,

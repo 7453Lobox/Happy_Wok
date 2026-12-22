@@ -5,12 +5,16 @@ import { fmt } from "@/data/menu";
 import { PAY_LABEL, changeFor, KITCHEN_LABEL, type PosSettings, type SessionSummary, PAY_METHODS } from "./pos";
 import type { PosOrder, PosReceipt } from "./pos.server";
 import type { PosTab, TabReceipt } from "./mesas.server";
+import { includedTax } from "./einvoice";
+import QRCode from "qrcode";
 
 export type Line =
   | { t: "text"; text: string; align?: "left" | "center" | "right"; bold?: boolean; big?: boolean; small?: boolean }
   | { t: "row"; left: string; right: string; bold?: boolean; big?: boolean }
   | { t: "sep"; char?: string }
-  | { t: "feed"; n?: number };
+  | { t: "feed"; n?: number }
+  /** QR code (the DIAN link of an electronic invoice). */
+  | { t: "qr"; data: string };
 /** logo: print the restaurant logo on top (customer receipts only, never on comandas). */
 export type Ticket = { lines: Line[]; cut?: boolean; drawer?: boolean; logo?: boolean };
 /** 1-bit raster for ESC/POS (GS v 0): bytesPerRow × height, 1 = black dot. */
@@ -29,6 +33,27 @@ function header(pos: PosSettings): Line[] {
     { t: "text", text: NAME, align: "center", bold: true, big: true },
     ...pos.headerLines.filter(Boolean).map((h): Line => ({ t: "text", text: h, align: "center", small: true })),
     { t: "sep" },
+  ];
+}
+
+/** Electronic invoice block of a receipt (Facturación module); otherwise the "not an invoice" note. */
+function invoiceLines(r: PosReceipt): Line[] {
+  const e = r.einvoice;
+  if (!e || e.status === "cancelled") return [{ t: "text", text: "Este documento no es una factura electrónica.", align: "center", small: true }];
+  if (e.status !== "issued") return [{ t: "text", text: "Factura electrónica en trámite: se enviará a la DIAN en cuanto haya conexión.", align: "center", small: true }];
+  const tax = includedTax(r.subtotal, e.print.taxRate);
+  return [
+    { t: "sep", char: "-" },
+    { t: "text", text: "FACTURA ELECTRÓNICA DE VENTA", align: "center", bold: true },
+    { t: "text", text: `No. ${e.number}`, align: "center", bold: true },
+    ...(e.print.issuer ? [{ t: "text", text: e.print.issuer, align: "center", small: true } as Line] : []),
+    ...(e.print.nit ? [{ t: "text", text: `NIT ${e.print.nit}`, align: "center", small: true } as Line] : []),
+    ...(tax > 0 ? [{ t: "row", left: `Incluye imp. al consumo ${e.print.taxRate}%`, right: fmt(tax) } as Line] : []),
+    ...(e.print.resolution ? [{ t: "text", text: e.print.resolution, align: "center", small: true } as Line] : []),
+    { t: "text", text: "CUFE:", small: true },
+    { t: "text", text: e.cufe, small: true },
+    { t: "qr", data: e.qr || e.cufe },
+    ...(e.print.sandbox ? [{ t: "text", text: "AMBIENTE DE PRUEBAS · SIN VALIDEZ FISCAL", align: "center", bold: true } as Line] : []),
   ];
 }
 
@@ -60,7 +85,7 @@ export function receiptTicket(o: PosOrder, r: PosReceipt, pos: PosSettings, opts
     }
   }
   if (r.tip > 0) lines.push({ t: "text", text: "La propina es voluntaria y es para el equipo.", small: true, align: "center" });
-  lines.push({ t: "sep" }, { t: "text", text: pos.footer, align: "center" }, { t: "text", text: "Este documento no es una factura electrónica.", align: "center", small: true }, { t: "feed", n: 2 });
+  lines.push({ t: "sep" }, { t: "text", text: pos.footer, align: "center" }, ...invoiceLines(r), { t: "feed", n: 2 });
   return { lines, cut: true, drawer: !!opts.drawer, logo: true };
 }
 
@@ -129,6 +154,7 @@ export function closeTicket(c: CloseReport, pos: PosSettings): Ticket {
     { t: "sep" },
     { t: "row", left: "Comprobantes", right: String(s.receipts) },
     { t: "row", left: "Anulados", right: String(s.voided) },
+    ...(s.einvoices && s.einvoices.issued + s.einvoices.pending > 0 ? [{ t: "row", left: "Facturas electrónicas", right: `${s.einvoices.issued} emitidas · ${s.einvoices.pending} pendientes` } as Line] : []),
     { t: "row", left: "Ventas", right: fmt(s.sales), bold: true },
     { t: "row", left: "Propinas", right: fmt(s.tips) },
     ...(s.tips ? [
@@ -226,7 +252,7 @@ export function tabReceiptTicket(tab: PosTab, r: TabReceipt, pos: PosSettings, o
   }
   if (split && tab.remaining > 0) lines.push({ t: "row", left: "Saldo pendiente de la mesa", right: fmt(tab.remaining) });
   if (r.tip > 0) lines.push({ t: "text", text: "La propina es voluntaria y es para el equipo.", small: true, align: "center" });
-  lines.push({ t: "sep" }, { t: "text", text: pos.footer, align: "center" }, { t: "text", text: "Este documento no es una factura electrónica.", align: "center", small: true }, { t: "feed", n: 2 });
+  lines.push({ t: "sep" }, { t: "text", text: pos.footer, align: "center" }, ...invoiceLines(r), { t: "feed", n: 2 });
   return { lines, cut: true, drawer: !!opts.drawer, logo: true };
 }
 
@@ -258,7 +284,8 @@ export const kitchenStateLabel = KITCHEN_LABEL;
 
 /* ---------------- text layout ---------------- */
 function wrap(text: string, width: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
+  // A word longer than the paper (a CUFE has 96 characters) is split in pieces, never cut off.
+  const words = text.split(/\s+/).filter(Boolean).flatMap((w) => (w.length > width ? w.match(new RegExp(`.{1,${width}}`, "g"))! : [w]));
   const out: string[] = [];
   let cur = "";
   for (const w of words) {
@@ -276,10 +303,12 @@ function row(left: string, right: string, width: number): string[] {
   return parts.map((p, i) => (i === parts.length - 1 ? p.padEnd(room) + " " + right : p));
 }
 /** Plain lines with the given character width (double-size text uses half the width). */
-export function layout(t: Ticket, width: number): { text: string; align: "left" | "center" | "right"; bold: boolean; big: boolean }[] {
-  const out: { text: string; align: "left" | "center" | "right"; bold: boolean; big: boolean }[] = [];
+export type LaidLine = { text: string; align: "left" | "center" | "right"; bold: boolean; big: boolean; qr?: string };
+export function layout(t: Ticket, width: number): LaidLine[] {
+  const out: LaidLine[] = [];
   for (const l of t.lines) {
-    if (l.t === "sep") out.push({ text: (l.char ?? "=").repeat(width), align: "left", bold: false, big: false });
+    if (l.t === "qr") out.push({ text: "", align: "center", bold: false, big: false, qr: l.data });
+    else if (l.t === "sep") out.push({ text: (l.char ?? "=").repeat(width), align: "left", bold: false, big: false });
     else if (l.t === "feed") for (let k = 0; k < (l.n ?? 1); k++) out.push({ text: "", align: "left", bold: false, big: false });
     else if (l.t === "row") {
       const w = l.big ? Math.floor(width / 2) : width;
@@ -312,6 +341,17 @@ function encode(text: string, cp: CodePage): number[] {
   return out;
 }
 const ESC = 0x1b, GS = 0x1d;
+/** Native QR (GS ( k, model 2, module size 5, correction M), centered. */
+function escQr(data: string): number[] {
+  const d = encode(data.slice(0, 700), "ascii");
+  const n = d.length + 3;
+  return [ESC, 0x61, 1,
+    GS, 0x28, 0x6b, 4, 0, 0x31, 0x41, 0x32, 0x00,
+    GS, 0x28, 0x6b, 3, 0, 0x31, 0x43, 5,
+    GS, 0x28, 0x6b, 3, 0, 0x31, 0x45, 0x31,
+    GS, 0x28, 0x6b, n & 0xff, n >> 8, 0x31, 0x50, 0x30, ...d,
+    GS, 0x28, 0x6b, 3, 0, 0x31, 0x51, 0x30, 0x0a];
+}
 /** ESC/POS bytes. Paper width in characters: 48 for 80 mm, 32 for 58 mm. */
 export function toEscPos(t: Ticket, opts: { width: number; codePage: CodePage; cut: boolean; drawer: boolean; logo?: Raster | null | undefined }): Uint8Array {
   const b: number[] = [ESC, 0x40];
@@ -329,6 +369,7 @@ export function toEscPos(t: Ticket, opts: { width: number; codePage: CodePage; c
     if (a !== align) { b.push(ESC, 0x61, a); align = a; }
     if (+l.bold !== bold) { b.push(ESC, 0x45, l.bold ? 1 : 0); bold = +l.bold; }
     if (+l.big !== big) { b.push(GS, 0x21, l.big ? 0x11 : 0); big = +l.big; }
+    if (l.qr) { b.push(...escQr(l.qr)); continue; }
     b.push(...encode(l.text, opts.codePage), 0x0a);
   }
   b.push(ESC, 0x45, 0, GS, 0x21, 0, ESC, 0x61, 0);
@@ -337,17 +378,26 @@ export function toEscPos(t: Ticket, opts: { width: number; codePage: CodePage; c
 }
 
 /* ---------------- HTML (browser print fallback) ---------------- */
+/** QR as inline SVG (synchronous, no canvas). */
+export function qrSvg(data: string): string {
+  const m = QRCode.create(data.slice(0, 700), { errorCorrectionLevel: "M" }).modules;
+  const n = m.size;
+  let path = "";
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (m.get(x, y)) path += `M${x + 2} ${y + 2}h1v1h-1z`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
+}
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 export function toHtml(tickets: Ticket[], width: number, logoUrl?: string): string {
   const mm = width >= 48 ? 80 : 58;
   // Courier advances 0.6em per character: size the font so a full line (width chars) fits the paper and nothing is cut.
   const px = (((mm - 6) / 25.4) * 96) / (width * 0.6);
   const body = tickets.map((t) => `<div class="tk">${t.logo && logoUrl ? `<img class="lg" src="${esc(logoUrl)}" alt="">` : ""}${layout(t, width).map((l) =>
-    `<div class="l${l.bold ? " b" : ""}${l.big ? " g" : ""}" style="text-align:${l.align}">${esc(l.text) || "&nbsp;"}</div>`).join("")}</div>`).join("");
+    l.qr ? `<div class="qr">${qrSvg(l.qr)}</div>` : `<div class="l${l.bold ? " b" : ""}${l.big ? " g" : ""}" style="text-align:${l.align}">${esc(l.text) || "&nbsp;"}</div>`).join("")}</div>`).join("");
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Imprimir</title><style>
 @page { size: ${mm}mm auto; margin: 0; }
 body { margin: 0; font: ${px.toFixed(2)}px/1.25 "Courier New", ui-monospace, monospace; color: #000; }
 .tk { width: ${mm - 6}mm; padding: 3mm; page-break-after: always; white-space: pre; overflow: hidden; }
+.qr { text-align: center; margin: 2mm 0; } .qr svg { width: 30mm; height: 30mm; }
 .lg { display: block; width: ${mm >= 80 ? 30 : 24}mm; margin: 0 auto 2mm; }
 .b { font-weight: 700; } .g { font-size: ${(px * 2).toFixed(2)}px; line-height: 1.15; font-weight: 700; }
 </style></head><body>${body}</body></html>`;

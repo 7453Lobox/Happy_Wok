@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { fmt } from "@/data/menu";
 import { CART_TO_METHOD, PAY_LABEL, PAY_METHODS, changeFor, paymentError, tipFor, validTip, type PaymentInput, type PayMethod } from "@/lib/pos";
 import type { PosOrder } from "@/lib/pos.server";
+import { DOC_TYPES, customerError, type DocCode, type EInvoiceCustomer } from "@/lib/einvoice";
 import { digits } from "./shared";
 
 type Row = { method: PayMethod; amount: string; reference: string; received: string; byCourier: boolean };
@@ -12,9 +13,11 @@ type Row = { method: PayMethod; amount: string; reference: string; received: str
  * Split payment for one order. The tip the customer chose in the cart is shown as a fixed value;
  * otherwise the cashier can add one here.
  */
-export function ChargeDialog({ order, open, onClose, onCharge, tipOptions, courierAllowed, busy, title = "Cobrar pedido", fixedTotal, heading, subheading }: {
+export function ChargeDialog({ order, open, onClose, onCharge, tipOptions, courierAllowed, busy, title = "Cobrar pedido", fixedTotal, heading, subheading, invoicing = false }: {
   order: PosOrder | null; open: boolean; onClose: () => void; tipOptions: number[]; courierAllowed: boolean; busy: boolean;
-  onCharge: (tip: number | null, payments: PaymentInput[]) => void;
+  onCharge: (tip: number | null, payments: PaymentInput[], customer: EInvoiceCustomer | null) => void;
+  /** Facturación module: offer "consumidor final" or the customer's data for the electronic invoice. */
+  invoicing?: boolean | undefined;
   /** Rider mode: only change how the same total was paid. */
   title?: string; fixedTotal?: number;
   /** Table bills: own title and description instead of "Cobrar pedido #code". */
@@ -27,10 +30,13 @@ export function ChargeDialog({ order, open, onClose, onCharge, tipOptions, couri
   const tip = fixedTotal != null ? 0 : clientTip ?? (tipChoice === "none" ? 0 : tipChoice === "other" ? digits(tipOther) : tipFor(subtotal, tipChoice));
   const total = fixedTotal ?? subtotal + tip;
   const [rows, setRows] = useState<Row[]>([]);
+  const [withData, setWithData] = useState(false);
+  const [cust, setCust] = useState<EInvoiceCustomer>({ docType: "13", id: "", name: "", email: "", phone: "", address: "" });
 
   useEffect(() => {
     if (!open || !order) return;
     setTipChoice("none"); setTipOther("");
+    setWithData(false); setCust({ docType: "13", id: "", name: order.customerName ?? "", email: "", phone: order.phone ?? "", address: "" });
     // If the rider already charged it, bill it the way the customer paid.
     const first = (fixedTotal == null ? order.collected?.method : undefined) ?? CART_TO_METHOD[order.payment] ?? "efectivo";
     const amount = fixedTotal ?? order.subtotal + (order.tipBy === "client" ? order.tip : 0);
@@ -47,7 +53,8 @@ export function ChargeDialog({ order, open, onClose, onCharge, tipOptions, couri
   })), [rows]);
   const sum = payments.reduce((s, p) => s + p.amount, 0);
   const tipError = fixedTotal == null && clientTip == null && !validTip(subtotal, tip) ? `La propina no puede superar ${fmt(Math.floor(subtotal / 2))}` : null;
-  const error = tipError ?? paymentError(total, payments);
+  const customer = invoicing && fixedTotal == null && withData ? cust : null;
+  const error = tipError ?? paymentError(total, payments) ?? customerError(customer);
   const set = (i: number, patch: Partial<Row>) => setRows((r) => r.map((x, k) => (k === i ? { ...x, ...patch } : x)));
   const addRow = () => {
     const rest = Math.max(0, total - sum);
@@ -82,6 +89,26 @@ export function ChargeDialog({ order, open, onClose, onCharge, tipOptions, couri
               </div>
             )}
             <div className="flex justify-between border-t pt-2 text-base"><span className="font-bold">Total a cobrar</span><b className="text-lg">{fmt(total)}</b></div>
+          </div>
+        )}
+        {invoicing && fixedTotal == null && (
+          <div className="space-y-2 rounded-xl border p-3 text-sm">
+            <p className="text-xs font-semibold text-muted-foreground">Factura electrónica</p>
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" className={`qr-seg ${!withData ? "on" : ""}`} onClick={() => setWithData(false)}>Consumidor final</button>
+              <button type="button" className={`qr-seg ${withData ? "on" : ""}`} onClick={() => setWithData(true)}>Con datos del cliente</button>
+            </div>
+            {withData && (
+              <div className="grid gap-2 sm:grid-cols-2">
+                <select aria-label="Tipo de documento" className="adm-field" value={cust.docType} onChange={(e) => setCust({ ...cust, docType: e.target.value as DocCode })}>
+                  {DOC_TYPES.map((d) => <option key={d.code} value={d.code}>{d.label}</option>)}
+                </select>
+                <input aria-label="Número de documento" className="adm-field" placeholder={cust.docType === "31" ? "NIT sin dígito de verificación" : "Número de documento"} inputMode={cust.docType === "41" ? "text" : "numeric"} value={cust.id} onChange={(e) => setCust({ ...cust, id: e.target.value })} />
+                <input aria-label="Nombre o razón social" className="adm-field sm:col-span-2" placeholder={cust.docType === "31" ? "Razón social" : "Nombre completo"} value={cust.name} onChange={(e) => setCust({ ...cust, name: e.target.value })} />
+                <input aria-label="Correo" className="adm-field" type="email" placeholder="Correo (le llega la factura)" value={cust.email} onChange={(e) => setCust({ ...cust, email: e.target.value })} />
+                <input aria-label="Teléfono" className="adm-field" inputMode="tel" placeholder="Teléfono" value={cust.phone} onChange={(e) => setCust({ ...cust, phone: e.target.value })} />
+              </div>
+            )}
           </div>
         )}
         {fixedTotal != null && <p className="rounded-xl border bg-[var(--card2)] p-3 text-sm">Total del pedido: <b>{fmt(fixedTotal)}</b>. Registra cómo pagó el cliente.</p>}
@@ -119,7 +146,7 @@ export function ChargeDialog({ order, open, onClose, onCharge, tipOptions, couri
 
         <div className="flex items-center justify-between gap-3 border-t pt-3">
           <span className={`text-sm font-semibold ${error ? "text-destructive" : "text-[var(--wa)]"}`}>{error ?? `Pagos completos · ${fmt(sum)}`}</span>
-          <button className="btn-fire !px-5 !py-3" disabled={!!error || busy} onClick={() => onCharge(fixedTotal == null && clientTip == null ? tip : null, payments)}>
+          <button className="btn-fire !px-5 !py-3" disabled={!!error || busy} onClick={() => onCharge(fixedTotal == null && clientTip == null ? tip : null, payments, customer)}>
             {busy ? "Guardando…" : fixedTotal == null ? "Cobrar e imprimir" : "Guardar entrega"}
           </button>
         </div>

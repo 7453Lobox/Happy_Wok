@@ -10,6 +10,8 @@ import {
   DEFAULT_MODULES, DEFAULT_POS, WAIT_MINUTES, orderCode, parseCode, paymentError, summarizeSession, validTip,
   type KitchenState, type Modules, type PaymentInput, type PayMethod, type PosSettings,
 } from './pos';
+import { customerError, mainMethod, type EInvoiceCustomer, type EInvoiceInfo } from './einvoice';
+import { attention, infoFor, queueInvoice, sessionCounts, sweep, voidInvoice } from './einvoice.server';
 
 export type Actor = { id: string; email: string; role: TeamRole };
 type Conn = Pool | PoolConnection;
@@ -72,8 +74,8 @@ async function writeJson(conn: Conn, key: string, value: object) {
 export const getModules = (conn: Conn = database()) => readJson<Modules>(conn, 'modules', DEFAULT_MODULES);
 export const getPos = (conn: Conn = database()) => readJson<PosSettings>(conn, 'pos', DEFAULT_POS);
 export async function setModules(m: Modules) {
-  // Mesero needs Caja (the table is charged at the till); electronic invoicing is not built yet.
-  await writeJson(database(), 'modules', { ...m, mesero: m.mesero && m.caja, facturacion: false });
+  // Mesero and electronic invoicing need Caja (both are charged at the till).
+  await writeJson(database(), 'modules', { ...m, mesero: m.mesero && m.caja, facturacion: m.facturacion && m.caja });
 }
 export async function setPos(p: PosSettings) { await writeJson(database(), 'pos', p); }
 /** What the public cart needs: whether to offer the voluntary tip and with which choices. */
@@ -87,7 +89,9 @@ export async function publicPos() {
 
 /* ---------------- orders ---------------- */
 export type PosPayment = { id: string; method: PayMethod; amount: number; reference: string; cashReceived: number | null; byCourier: boolean; settled: boolean };
-export type PosReceipt = { id: string; prefix: string; number: number; subtotal: number; tip: number; total: number; createdAt: string; cashier: string; voided: boolean; payments: PosPayment[] };
+export type PosReceipt = { id: string; prefix: string; number: number; subtotal: number; tip: number; total: number; createdAt: string; cashier: string; voided: boolean; payments: PosPayment[];
+  /** Electronic invoice of this receipt (Facturación module), or null. */
+  einvoice: EInvoiceInfo | null };
 export type PosItem = { id: string; name: string; qty: number; unit: number; total: number; rice: string; side: string; note: string };
 export type PosOrder = {
   id: string; code: string; createdAt: string; receivedAt: string | null; status: 'pending' | 'confirmed' | 'cancelled'; cancelReason: string;
@@ -124,6 +128,7 @@ export async function loadOrders(conn: Conn, where: string, values: Val[] = [], 
   const receiptIds = orderRows.map((o) => o.receipt_id).filter((x): x is string => !!x);
   const receipts = receiptIds.length ? await q<Record<string, unknown>>(conn, `SELECT r.*,${nameSql('a')} AS cashier_email FROM receipts r LEFT JOIN accounts a ON a.id=r.cashier_id WHERE r.id IN (${receiptIds.map(() => '?').join(',')})`, receiptIds) : [];
   const pays = receiptIds.length ? await q<Record<string, unknown>>(conn, `SELECT * FROM receipt_payments WHERE receipt_id IN (${receiptIds.map(() => '?').join(',')})`, receiptIds) : [];
+  const einv = await infoFor(conn, receiptIds);
   const byReceipt = new Map<string, PosPayment[]>();
   for (const p of pays) {
     const id = String(p['receipt_id']);
@@ -135,6 +140,7 @@ export async function loadOrders(conn: Conn, where: string, values: Val[] = [], 
   const receiptMap = new Map(receipts.map((r) => [String(r['id']), {
     id: String(r['id']), prefix: String(r['prefix']), number: Number(r['number']), subtotal: Number(r['subtotal']), tip: Number(r['tip']), total: Number(r['total']),
     createdAt: iso(r['created_at'] as string)!, cashier: shortName(r['cashier_email'] as string), voided: !!r['voided_at'], payments: byReceipt.get(String(r['id'])) ?? [],
+    einvoice: einv.get(String(r['id'])) ?? null,
   } satisfies PosReceipt]));
   const itemsBy = new Map<string, PosItem[]>();
   for (const i of items) {
@@ -178,13 +184,14 @@ async function sessionSummary(conn: Conn, sessionId: string, opening: number) {
   const ids = receipts.map((r) => String(r['id']));
   const pays = ids.length ? await q<Record<string, unknown>>(conn, `SELECT receipt_id,method,amount,by_courier,settlement_id FROM receipt_payments WHERE receipt_id IN (${ids.map(() => '?').join(',')})`, ids) : [];
   const [st] = await q<{ s: number | null }>(conn, 'SELECT SUM(amount) AS s FROM courier_settlements WHERE session_id=?', [sessionId]);
-  return summarizeSession(opening, receipts.map((r) => ({
+  const summary = summarizeSession(opening, receipts.map((r) => ({
     total: Number(r['total']), tip: Number(r['tip']), voided: !!r['voided_at'],
     receipt: `${r['prefix'] ? `${String(r['prefix'])}-` : ''}${String(r['number']).padStart(6, '0')}`,
     label: r['table_number'] != null ? `Mesa ${String(r['table_number'])}` : `#${String(r['code'] ?? '')} ${String(r['customer_name'] ?? '')}`.trim(),
     tipBy: r['tip_by'] === 'client' ? 'client' as const : 'cashier' as const,
     payments: pays.filter((p) => p['receipt_id'] === r['id']).map((p) => ({ method: p['method'] as PayMethod, amount: Number(p['amount']), byCourier: !!p['by_courier'], settled: !!p['settlement_id'] })),
   })), Number(st?.s ?? 0));
+  return { ...summary, einvoices: await sessionCounts(conn, sessionId) };
 }
 
 /* ---------------- couriers ---------------- */
@@ -211,7 +218,9 @@ export async function queue() {
   const orders = await loadOrders(db, `o.code IS NOT NULL AND o.created_at >= UTC_TIMESTAMP() - INTERVAL 36 HOUR`);
   const summary = session ? await sessionSummary(db, session.id, session.openingCash) : null;
   const tabs = modules.mesero ? await (await import('./mesas.server')).activeTabs(db, pos) : [];
-  return { now: new Date().toISOString(), waitMinutes: WAIT_MINUTES, orders, session, summary, couriers: modules.domicilios ? await couriers(db) : [], modules, pos, tabs, alerts: await openAlerts(db) };
+  if (modules.facturacion) sweep();
+  return { now: new Date().toISOString(), waitMinutes: WAIT_MINUTES, orders, session, summary, couriers: modules.domicilios ? await couriers(db) : [], modules, pos, tabs, alerts: await openAlerts(db),
+    einvoices: modules.facturacion ? await attention() : [] };
 }
 
 export async function receive(code: string) {
@@ -254,7 +263,7 @@ export async function setKitchen(id: string, state: KitchenState) {
   });
 }
 
-export async function charge(actor: Actor, id: string, tipIn: number | null, payments: PaymentInput[]) {
+export async function charge(actor: Actor, id: string, tipIn: number | null, payments: PaymentInput[], customer: EInvoiceCustomer | null = null) {
   return tx(async (c) => {
     const modules = await getModules(c);
     const pos = await getPos(c);
@@ -271,6 +280,8 @@ export async function charge(actor: Actor, id: string, tipIn: number | null, pay
     const error = paymentError(total, payments);
     if (error) fail(error);
     if (payments.some((p) => p.byCourier) && !(modules.domicilios && o.delivery === 'domicilio')) fail('Solo los domicilios los cobra el domiciliario');
+    const customerErr = modules.facturacion ? customerError(customer) : null;
+    if (customerErr) fail(customerErr);
     const number = await nextCounter(c, 'receipt');
     const receiptId = randomUUID();
     await run(c, `INSERT INTO receipts(id,prefix,number,order_id,session_id,subtotal,tip,total,cashier_id,created_at) VALUES (?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP(3))`,
@@ -283,9 +294,17 @@ export async function charge(actor: Actor, id: string, tipIn: number | null, pay
     }
     await run(c, `UPDATE orders SET receipt_id=?, tip=?, tip_by=?, tip_percent=IF(?='client',tip_percent,NULL), updated_at=UTC_TIMESTAMP(3) WHERE id=?`,
       [receiptId, tip, o.tipBy === 'client' ? 'client' : tip > 0 ? 'cashier' : 'none', o.tipBy, id]);
+    if (modules.facturacion) {
+      const lines = o.items.map((i) => ({ code: i.id.slice(0, 8), name: [i.name, i.rice, i.side].filter(Boolean).join(' · '), qty: i.qty, unit: i.total / i.qty }));
+      await queueInvoice(c, receiptId, invoiceRef(pos.prefix, number, receiptId), lines, customer, mainMethod(payments),
+        `Pedido #${o.code}${tip > 0 ? ` · Propina voluntaria ${tip.toLocaleString('es-CO')} (no hace parte de la factura)` : ''}`);
+    }
     return oneOrder(c, id);
   });
 }
+
+/** Provider reference of a receipt's invoice: its number plus a piece of its id (unique even if counters restart). */
+export const invoiceRef = (prefix: string, number: number, receiptId: string) => `${prefix ? `${prefix.slice(0, 10)}-` : ''}${String(number).padStart(6, '0')}-${receiptId.slice(0, 6)}`;
 
 export async function voidReceipt(actor: Actor, id: string, reason: string) {
   if (reason.trim().length < 3) fail('Escribe el motivo de la anulación');
@@ -295,6 +314,7 @@ export async function voidReceipt(actor: Actor, id: string, reason: string) {
     if (!r) fail('Este pedido no tiene un comprobante vigente');
     if (r!.payments.some((p) => p.settled)) fail('Ese efectivo ya se liquidó al domiciliario; no se puede anular');
     await run(c, 'UPDATE receipts SET voided_at=UTC_TIMESTAMP(3), voided_by=?, void_reason=? WHERE id=?', [actor.id, reason.trim().slice(0, 160), r!.id]);
+    await voidInvoice(c, r!.id, reason.trim());
     await run(c, 'UPDATE orders SET receipt_id=NULL, updated_at=UTC_TIMESTAMP(3) WHERE id=?', [id]);
     return { order: await oneOrder(c, id), voided: r! };
   });

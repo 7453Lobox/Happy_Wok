@@ -5,9 +5,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection } from 'mysql2/promise';
 import { database } from './db.server';
+import { customerError, mainMethod, type EInvoiceCustomer } from './einvoice';
+import { infoFor, queueInvoice, voidInvoice } from './einvoice.server';
 import { insertLines, validateLines, type LineInput } from './order-lines.server';
 import {
-  activeReceipt, fail, getModules, getPos, iso, loadOrders, nameSql, nextCounter, oneOrder, openAlerts, openSession, q, run, shortName, tx,
+  activeReceipt, fail, getModules, getPos, invoiceRef, iso, loadOrders, nameSql, nextCounter, oneOrder, openAlerts, openSession, q, run, shortName, tx,
   type Actor, type PosOrder, type PosPayment, type PosReceipt,
 } from './pos.server';
 import { orderCode, paymentError, validTip, type PaymentInput, type PayMethod, type PosSettings } from './pos';
@@ -77,6 +79,7 @@ export async function loadTabs(conn: Conn, where: string, values: (string | numb
   const recRows = await q<Record<string, unknown>>(conn, `SELECT r.*,${nameSql('a')} AS cashier_email FROM receipts r LEFT JOIN accounts a ON a.id=r.cashier_id WHERE r.tab_id IN (${marks}) ORDER BY r.created_at`, ids);
   const recIds = recRows.map((r) => String(r['id']));
   const pays = recIds.length ? await q<Record<string, unknown>>(conn, `SELECT * FROM receipt_payments WHERE receipt_id IN (${recIds.map(() => '?').join(',')})`, recIds) : [];
+  const einv = await infoFor(conn, recIds);
   const zones = (pos ?? await getPos(conn)).tableZones;
   return tabRows.map((t) => {
     const id = String(t['id']);
@@ -89,6 +92,7 @@ export async function loadTabs(conn: Conn, where: string, values: (string | numb
         cashReceived: p['cash_received'] == null ? null : Number(p['cash_received']), byCourier: !!p['by_courier'], settled: !!p['settlement_id'],
       })),
       items: parseItems(r['items_json']),
+      einvoice: einv.get(String(r['id'])) ?? null,
     }));
     const subtotal = tabSubtotal(mine);
     const remaining = tabRemaining(subtotal, receipts);
@@ -103,7 +107,7 @@ export async function loadTabs(conn: Conn, where: string, values: (string | numb
     };
   });
 }
-async function oneTab(conn: Conn, id: string, lock = false): Promise<PosTab> {
+export async function oneTab(conn: Conn, id: string, lock = false): Promise<PosTab> {
   if (lock) await q(conn, 'SELECT id FROM table_tabs WHERE id=? FOR UPDATE', [id]);
   const [t] = await loadTabs(conn, 't.id=?', [id]);
   if (!t) fail('No se encontró la cuenta de la mesa');
@@ -285,9 +289,12 @@ export async function claimComanda(orderId: string): Promise<PosOrder | null> {
  * Charges the whole bill or one part of it: a number of dishes (split by dishes) or an amount (equal parts).
  * When nothing is left to pay, the table is closed and freed.
  */
-export async function chargeTab(actor: Actor, tabId: string, part: { items?: PartItem[] | undefined; amount?: number | undefined }, tipIn: number, payments: PaymentInput[]) {
+export async function chargeTab(actor: Actor, tabId: string, part: { items?: PartItem[] | undefined; amount?: number | undefined }, tipIn: number, payments: PaymentInput[], customer: EInvoiceCustomer | null = null) {
   return tx(async (c) => {
     await needMesero(c);
+    const modules = await getModules(c);
+    const customerErr = modules.facturacion ? customerError(customer) : null;
+    if (customerErr) fail(customerErr);
     const pos = await getPos(c);
     const session = await openSession(c);
     if (!session) fail('Abre la caja antes de cobrar');
@@ -320,6 +327,18 @@ export async function chargeTab(actor: Actor, tabId: string, part: { items?: Par
         randomUUID(), receiptId, p.method, p.amount, (p.reference ?? '').slice(0, 40), p.method === 'efectivo' ? p.cashReceived ?? null : null,
       ]);
     }
+    if (modules.facturacion) {
+      // Invoice lines: the dishes chosen for this part, all the dishes when it pays the whole table, or one line for an amount.
+      const all = tab.rounds.filter((r) => r.status !== 'cancelled').flatMap((r) => r.items);
+      const byId = new Map(all.map((i) => [i.id, i]));
+      const lines = items
+        ? items.flatMap((sel) => { const i = byId.get(sel.id); return i ? [{ code: i.id.slice(0, 8), name: [i.name, i.rice, i.side].filter(Boolean).join(' · '), qty: sel.qty, unit: i.total / i.qty }] : []; })
+        : subtotal === tab.subtotal && tab.paid === 0
+          ? all.map((i) => ({ code: i.id.slice(0, 8), name: [i.name, i.rice, i.side].filter(Boolean).join(' · '), qty: i.qty, unit: i.total / i.qty }))
+          : [{ code: 'CONSUMO', name: `Consumo Mesa ${tab.table}`, qty: 1, unit: subtotal }];
+      await queueInvoice(c, receiptId, invoiceRef(pos.prefix, number, receiptId), lines, customer, mainMethod(payments),
+        `Mesa ${tab.table}${tip > 0 ? ` · Propina voluntaria ${tip.toLocaleString('es-CO')} (no hace parte de la factura)` : ''}`);
+    }
     if (subtotal === tab.remaining) {
       await run(c, "UPDATE table_tabs SET status='closed', open_key=NULL, closed_at=UTC_TIMESTAMP(3) WHERE id=?", [tabId]);
       // Each round counts as delivered once the table is paid.
@@ -339,6 +358,7 @@ export async function voidTabReceipt(actor: Actor, receiptId: string, reason: st
     if (r!.voided_at) fail('Ese comprobante ya está anulado');
     const tab = await oneTab(c, r!.tab_id!, true);
     await run(c, 'UPDATE receipts SET voided_at=UTC_TIMESTAMP(3), voided_by=?, void_reason=? WHERE id=?', [actor.id, reason.trim().slice(0, 160), receiptId]);
+    await voidInvoice(c, receiptId, reason.trim());
     if (tab.status === 'closed') {
       await lockTables(c);
       const busy = await occupancy(c);

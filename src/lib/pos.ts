@@ -12,7 +12,7 @@ export type Modules = {
   domicilios: boolean;
   /** Waiter app: table map, table accounts and rounds (needs Caja). */
   mesero: boolean;
-  /** Next phase: shown as "Próximamente". */
+  /** Electronic invoice through an authorized provider (needs Caja). */
   facturacion: boolean;
 };
 export const DEFAULT_MODULES: Modules = { caja: false, cocina: false, domicilios: false, mesero: false, facturacion: false };
@@ -21,7 +21,7 @@ export const MODULE_INFO: { key: keyof Modules; name: string; desc: string; soon
   { key: "cocina", name: "Pantalla de cocina", desc: "Tablero Pendiente · En preparación · Terminado en una tablet o televisor." },
   { key: "domicilios", name: "Domicilios", desc: "Rol Domiciliario, asignación desde caja y liquidación del efectivo." },
   { key: "mesero", name: "Mesero", desc: "App del mesero en el celular: mapa de mesas, rondas a cocina, cuenta por mesa y dividir la cuenta." },
-  { key: "facturacion", name: "Facturación electrónica", desc: "Emisión ante la DIAN con proveedor tecnológico.", soon: true },
+  { key: "facturacion", name: "Facturación electrónica", desc: "Factura electrónica ante la DIAN con proveedor tecnológico (Factus): CUFE y QR en el comprobante, nota crédito al anular." },
 ];
 
 /** Restaurant settings for caja (Administrador / Propietario). */
@@ -111,6 +111,8 @@ export type SessionSummary = {
   /** Tips: the ones customers chose in the web cart and the ones the till added, with one line per receipt. */
   tipsClient: number;
   tipsCashier: number;
+  /** Facturación module: invoices issued and still pending in this session. */
+  einvoices?: { issued: number; pending: number };
   tipList: TipEntry[];
 };
 export type TipEntry = { receipt: string; label: string; amount: number; by: "client" | "cashier" };

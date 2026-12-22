@@ -29,7 +29,7 @@ export function ModulesPanel() {
           const on = m[info.key];
           return (
             <button key={info.key} type="button" disabled={info.soon} className={`sa-option ${on ? "on" : ""} ${info.soon ? "opacity-60" : ""}`} aria-pressed={on}
-              onClick={() => setM((x) => ({ ...x, [info.key]: !x[info.key], ...(info.key === "caja" && on ? { cocina: false, domicilios: false, mesero: false } : {}) }))}>
+              onClick={() => setM((x) => ({ ...x, [info.key]: !x[info.key], ...(info.key === "caja" && on ? { cocina: false, domicilios: false, mesero: false, facturacion: false } : {}) }))}>
               <b>{info.name} {info.soon ? <small className="text-xs font-normal">· Próximamente</small> : <span className={`pos-pill ${on ? "green" : "muted"}`}>{on ? "Activo" : "Inactivo"}</span>}</b>
               <span>{info.desc}</span>
               <span className="font-semibold text-foreground">{info.key === "facturacion" ? `Costo del proveedor + ${fmt(MODULE_PRICES.facturacion)} de gestión` : `+ ${fmt(MODULE_PRICES[info.key])} / mes`}</span>
@@ -38,8 +38,8 @@ export function ModulesPanel() {
         })}
       </div>
       <p className="text-sm">Mensualidad de módulos: <b>{fmt(modulesMonthly(m))}</b> · Paquete Restaurante Completo (Caja, Cocina, Mesero y Domicilios): {fmt(PACK_PRICE)} / mes. Se suma a la mensualidad del plan.</p>
-      {(m.cocina || m.domicilios || m.mesero) && !m.caja && <p className="text-sm text-destructive">Pantalla de cocina, Domicilios y Mesero necesitan el módulo Caja.</p>}
-      <div><button className="btn-fire sm" disabled={!changed || save.isPending || ((m.cocina || m.domicilios || m.mesero) && !m.caja)} onClick={() => save.mutate()}>{save.isPending ? "Guardando…" : "Guardar módulos"}</button></div>
+      {(m.cocina || m.domicilios || m.mesero || m.facturacion) && !m.caja && <p className="text-sm text-destructive">Pantalla de cocina, Domicilios, Mesero y Facturación electrónica necesitan el módulo Caja.</p>}
+      <div><button className="btn-fire sm" disabled={!changed || save.isPending || ((m.cocina || m.domicilios || m.mesero || m.facturacion) && !m.caja)} onClick={() => save.mutate()}>{save.isPending ? "Guardando…" : "Guardar módulos"}</button></div>
     </article>
   );
 }

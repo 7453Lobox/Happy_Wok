@@ -90,7 +90,7 @@ describe("table accounts", () => {
 
 describe("table tickets", () => {
   const receipt: TabReceipt = { id: "r1", prefix: "HW", number: 200, subtotal: 46000, tip: 4600, total: 50600, createdAt: "2026-12-21T18:00:00.000Z", cashier: "caja", voided: false,
-    payments: [{ id: "p1", method: "efectivo", amount: 50600, reference: "", cashReceived: 60000, byCourier: false, settled: false }], items: null };
+    payments: [{ id: "p1", method: "efectivo", amount: 50600, reference: "", cashReceived: 60000, byCourier: false, settled: false }], items: null, einvoice: null };
   const tab: PosTab = { id: "t1", table: "5", zone: "Salón", status: "bill", openedAt: "2026-12-21T17:20:00.000Z", billAt: null, closedAt: null, waiterId: "w1", waiter: "pedro", guests: 2, extras: [],
     rounds: [r1, r2, r3], subtotal: 92000, paid: 46000, remaining: 46000, receipts: [receipt], clientTip: 0 };
   it("comanda of a round shows the table, round and waiter", () => {
@@ -124,7 +124,7 @@ describe("logo on receipts only", () => {
   it("receipts carry the logo, comandas and precuentas don't", () => {
     const tab: PosTab = { id: "t1", table: "5", zone: "Salón", status: "bill", openedAt: "2026-12-21T17:20:00.000Z", billAt: null, closedAt: null, waiterId: null, waiter: "", guests: 2, extras: [],
       rounds: [r2], subtotal: 22000, paid: 0, remaining: 22000, receipts: [], clientTip: 0 };
-    const rec: TabReceipt = { id: "x", prefix: "HW", number: 1, subtotal: 22000, tip: 0, total: 22000, createdAt: "2026-12-21T18:00:00.000Z", cashier: "", voided: false, payments: [], items: null };
+    const rec: TabReceipt = { id: "x", prefix: "HW", number: 1, subtotal: 22000, tip: 0, total: 22000, createdAt: "2026-12-21T18:00:00.000Z", cashier: "", voided: false, payments: [], items: null, einvoice: null };
     expect(tabReceiptTicket({ ...tab, receipts: [rec] }, rec, DEFAULT_POS).logo).toBe(true);
     expect(comandaTicket(r2).logo).toBeFalsy();
     expect(precuentaTicket(tab, DEFAULT_POS).logo).toBeFalsy();

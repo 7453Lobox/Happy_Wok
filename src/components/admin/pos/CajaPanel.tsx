@@ -12,6 +12,8 @@ import { printInBrowser, printTicket, loadPrinters, type PrinterRole } from "@/l
 import { ChargeDialog } from "./ChargeDialog";
 import { TabsSection } from "./TabsSection";
 import { KitchenAlerts, PendingLogDialog, SettleDialog, TipsDetail } from "./CajaExtras";
+import { EInvoicePill, EInvoiceQueue } from "./EInvoiceQueue";
+import type { EInvoiceCustomer } from "@/lib/einvoice";
 import { Pill, ago, beep, clock, deliveryText, digits, kitchenLabel, minutesSince, useNewIds, usePosCall, useTick } from "./shared";
 
 const QUEUE_KEY = ["pos-queue"] as const;
@@ -88,15 +90,17 @@ export function CajaPanel({ role }: { role: TeamRole }) {
     toast.success(o.kitchen === "none" ? (screenOn ? "Comanda enviada a la pantalla de cocina" : "Comanda enviada a cocina") : "Comanda reimpresa");
   });
   const setDone = (o: PosOrder) => run(async () => { await call({ action: "setKitchen", id: o.id, state: "done" }); toast.success(`#${o.code} terminado`); });
-  const charge = (tip: number | null, payments: PaymentInput[]) => {
+  const charge = (tip: number | null, payments: PaymentInput[], customer: EInvoiceCustomer | null) => {
     const o = charging; if (!o || !data) return;
     run(async () => {
-      const paid = orderOf(await call({ action: "charge", id: o.id, tip, payments }));
+      const paid = orderOf(await call({ action: "charge", id: o.id, tip, payments, customer }));
       if (!paid?.receipt) return;
       setCharging(null);
       const cashAtTill = paid.receipt.payments.some((p) => p.method === "efectivo" && !p.byCourier);
       await doPrint("receipt", receiptTicket(paid, paid.receipt, data.pos, { drawer: cashAtTill }));
       toast.success(`${data.pos.docLabel} ${receiptNo(paid.receipt)} generado`);
+      const fe = paid.receipt.einvoice;
+      if (fe && fe.status !== "issued") toast.warning(fe.status === "rejected" ? `Factura rechazada: ${fe.error}` : "La factura electrónica quedó pendiente: se reintenta sola");
     });
   };
   const reprintReceipt = (o: PosOrder) => { if (o.receipt && data) void doPrint("receipt", receiptTicket(o, o.receipt, data.pos, { copy: true })); };
@@ -122,6 +126,7 @@ export function CajaPanel({ role }: { role: TeamRole }) {
   return (
     <section className="pos-wrap space-y-5">
       <KitchenAlerts alerts={data.alerts} onSee={seeAlert} busy={mut.isPending} />
+      {data.modules.facturacion && <EInvoiceQueue rows={data.einvoices} onChange={() => void qc.invalidateQueries({ queryKey: QUEUE_KEY })} />}
       {/* Session */}
       {!data.session ? (
         <div className="pos-card pos-open">
@@ -204,7 +209,7 @@ export function CajaPanel({ role }: { role: TeamRole }) {
                         <p><b>Pago elegido:</b> {o.payment}{o.cashWith ? ` (paga con ${o.cashWith})` : ""}</p>
                         {o.tipBy === "client" && <p><b>Propina del cliente:</b> {fmt(o.tip)}{o.tipPercent ? ` (${o.tipPercent}%)` : ""}</p>}
                         {o.notes && <p><b>Notas:</b> {o.notes}</p>}
-                        {paid && o.receipt && <p><b>{data.pos.docLabel}:</b> {receiptNo(o.receipt)} · {o.receipt.payments.map((p) => `${PAY_LABEL[p.method]} ${fmt(p.amount)}${p.byCourier ? " (domiciliario)" : ""}`).join(" + ")}</p>}
+                        {paid && o.receipt && <p><b>{data.pos.docLabel}:</b> {receiptNo(o.receipt)} · {o.receipt.payments.map((p) => `${PAY_LABEL[p.method]} ${fmt(p.amount)}${p.byCourier ? " (domiciliario)" : ""}`).join(" + ")} <EInvoicePill e={o.receipt.einvoice} /></p>}
                       </div>
                     </div>
                   )}
@@ -236,7 +241,7 @@ export function CajaPanel({ role }: { role: TeamRole }) {
         )}
       </div>
 
-      {data.modules.mesero && <TabsSection tabs={data.tabs} pos={data.pos} hasSession={!!data.session} role={role} screenOn={screenOn} printComanda={printComanda} busy={mut.isPending} run={run} print={doPrint} />}
+      {data.modules.mesero && <TabsSection tabs={data.tabs} pos={data.pos} invoicing={data.modules.facturacion} hasSession={!!data.session} role={role} screenOn={screenOn} printComanda={printComanda} busy={mut.isPending} run={run} print={doPrint} />}
 
       {/* Riders */}
       {data.modules.domicilios && data.couriers.length > 0 && (
@@ -261,6 +266,7 @@ export function CajaPanel({ role }: { role: TeamRole }) {
             <div key={o.id} className="pos-closed">
               <b>#{o.code}</b><span>{o.customerName} · {deliveryText(o)}</span>
               {o.status === "cancelled" ? <Pill tone="red">Cancelado</Pill> : <Pill tone="green">{o.receipt ? receiptNo(o.receipt) : "Pagado"}</Pill>}
+              <EInvoicePill e={o.receipt?.einvoice} />
               <b>{fmt(o.subtotal + o.tip)}</b>
               {o.receipt && !o.receipt.voided && <button className="pos-btn" onClick={() => reprintReceipt(o)}><Printer size={14} /></button>}
               {o.receipt && !o.receipt.voided && canVoid(role) && <button className="pos-btn danger" onClick={() => { setReason(""); setVoiding(o); }}><RotateCcw size={14} /></button>}
@@ -272,7 +278,7 @@ export function CajaPanel({ role }: { role: TeamRole }) {
       <SettleDialog courierId={settling} onClose={() => setSettling(null)} onConfirm={settle} busy={mut.isPending} />
       <PendingLogDialog open={showPending} onClose={() => setShowPending(false)} />
       <ChargeDialog order={charging} open={!!charging} onClose={() => setCharging(null)} onCharge={charge} busy={mut.isPending}
-        tipOptions={data.pos.tipOptions} courierAllowed={data.modules.domicilios} />
+        tipOptions={data.pos.tipOptions} courierAllowed={data.modules.domicilios} invoicing={data.modules.facturacion} />
 
       <ReasonDialog open={!!cancelling} title={`Cancelar pedido #${cancelling?.code ?? ""}`} label="Motivo de la cancelación" value={reason} onChange={setReason} busy={mut.isPending}
         confirm="Cancelar pedido" onClose={() => setCancelling(null)} onConfirm={() => { const o = cancelling!; run(async () => { await call({ action: "cancel", id: o.id, reason }); setCancelling(null); toast.success(`#${o.code} cancelado`); }); }} />
@@ -287,6 +293,7 @@ export function CajaPanel({ role }: { role: TeamRole }) {
             <div className="flex justify-between border-t pt-1"><span>Base inicial</span><b>{fmt(data.session?.openingCash ?? 0)}</b></div>
             <div className="flex justify-between"><span>Liquidaciones de domicilio</span><b>{fmt(s.settlements)}</b></div>
             <TipsDetail s={s} />
+            {s.einvoices && s.einvoices.issued + s.einvoices.pending > 0 && <p className="text-sm">Facturas electrónicas: <b>{s.einvoices.issued} emitidas</b>{s.einvoices.pending > 0 && <b className="text-destructive"> · {s.einvoices.pending} pendientes</b>}</p>}
             <div className="flex justify-between text-base"><span className="font-bold">Efectivo esperado</span><b>{fmt(s.expectedCash)}</b></div>
             {s.courierCashPending > 0 && <button type="button" className="text-left text-xs text-destructive underline" onClick={() => setShowPending(true)}>Hay {fmt(s.courierCashPending)} sin liquidar en domiciliarios. Ver de dónde viene</button>}
           </div>}

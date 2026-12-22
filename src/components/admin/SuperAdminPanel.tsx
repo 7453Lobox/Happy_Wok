@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { PlanModePanel } from "@/components/admin/PlanModePanel";
 import { ModulesPanel } from "@/components/admin/pos/ModulesPanel";
 import { RoleLimitsPanel } from "@/components/admin/RoleLimitsPanel";
+import { EInvoiceSetup } from "@/components/admin/pos/EInvoiceSetup";
 
 /** SuperAdmin only: sample data for the Dashboard and the full reset of orders. */
 export function SuperAdminPanel() {
@@ -42,6 +43,7 @@ export function SuperAdminPanel() {
 
       <PlanModePanel />
       <ModulesPanel />
+      <EInvoiceSetup />
       <RoleLimitsPanel />
 
       <div className="grid gap-3 sm:grid-cols-2">

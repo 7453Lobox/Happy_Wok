@@ -11,6 +11,8 @@ import { canVoid, type TeamRole } from "@/lib/team-rules";
 import { comandaTicket, precuentaTicket, receiptNo, tabReceiptTicket, type Ticket } from "@/lib/tickets";
 import type { PrinterRole } from "@/lib/printing";
 import { ChargeDialog } from "./ChargeDialog";
+import { EInvoicePill } from "./EInvoiceQueue";
+import type { EInvoiceCustomer } from "@/lib/einvoice";
 import { Pill, ago, beep, clock, kitchenLabel, minutesSince, useNewIds, usePosCall } from "./shared";
 
 type Print = (role: PrinterRole, ticket: Ticket, opts?: { copies?: number }) => Promise<void>;
@@ -32,8 +34,8 @@ const unpaidItems = (tab: PosTab) => {
 };
 
 /** Caja · Mesas: open table accounts, comandas of the waiters' rounds, precuenta and charging (whole or split). */
-export function TabsSection({ tabs, pos, hasSession, role, screenOn, printComanda, busy, run, print }: {
-  tabs: PosTab[]; pos: PosSettings; hasSession: boolean; role: TeamRole; screenOn: boolean; printComanda: boolean; busy: boolean;
+export function TabsSection({ tabs, pos, invoicing = false, hasSession, role, screenOn, printComanda, busy, run, print }: {
+  tabs: PosTab[]; pos: PosSettings; invoicing?: boolean; hasSession: boolean; role: TeamRole; screenOn: boolean; printComanda: boolean; busy: boolean;
   run: (fn: () => Promise<unknown>) => void; print: Print;
 }) {
   const call = usePosCall();
@@ -63,15 +65,17 @@ export function TabsSection({ tabs, pos, hasSession, role, screenOn, printComand
     }
   }, [tabs, printComanda]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const charge = (tip: number | null, payments: PaymentInput[]) => {
+  const charge = (tip: number | null, payments: PaymentInput[], customer: EInvoiceCustomer | null) => {
     const c = charging; if (!c) return;
     run(async () => {
-      const r = await call({ action: "chargeTab", tabId: c.tab.id, items: c.part.items, amount: c.part.items ? undefined : c.part.amount, tip: tip ?? 0, payments });
+      const r = await call({ action: "chargeTab", tabId: c.tab.id, items: c.part.items, amount: c.part.items ? undefined : c.part.amount, tip: tip ?? 0, payments, customer });
       if (r?.kind !== "tabCharged") return;
       setCharging(null);
       const cash = r.receipt.payments.some((p) => p.method === "efectivo");
       await print("receipt", tabReceiptTicket(r.tab, r.receipt, pos, { drawer: cash }));
       toast.success(r.tab.status === "closed" ? `Mesa ${r.tab.table} pagada y libre` : `Parte cobrada · saldo ${fmt(r.tab.remaining)}`);
+      const fe = r.receipt.einvoice;
+      if (fe && fe.status !== "issued") toast.warning(fe.status === "rejected" ? `Factura rechazada: ${fe.error}` : "La factura electrónica quedó pendiente: se reintenta sola");
     });
   };
   const sendRound = (r: PosOrder) => run(async () => {
@@ -162,7 +166,7 @@ export function TabsSection({ tabs, pos, hasSession, role, screenOn, printComand
 
       <SplitDialog tab={splitting} onClose={() => setSplitting(null)} onNext={(part) => { const t = splitting!; setSplitting(null); setCharging({ tab: t, part }); }} />
       <ChargeDialog order={charging ? asOrder(charging.tab, charging.part.subtotal) : null} open={!!charging} onClose={() => setCharging(null)} onCharge={charge} busy={busy}
-        tipOptions={pos.tipOptions} courierAllowed={false}
+        tipOptions={pos.tipOptions} courierAllowed={false} invoicing={invoicing}
         heading={charging ? `Cobrar Mesa ${charging.tab.table}` : undefined} subheading={charging?.part.label} />
 
       <Dialog open={!!reason} onOpenChange={(o) => { if (!o && !busy) setReason(null); }}>
@@ -193,6 +197,7 @@ function ReceiptRow({ r, tab, pos, role, print, onVoid }: { r: TabReceipt; tab: 
     <div className={`pos-closed !py-2 ${r.voided ? "opacity-60" : ""}`}>
       <b>{receiptNo(r)}</b>
       <span>{r.voided ? "Anulado" : r.payments.map((p) => `${PAY_LABEL[p.method]} ${fmt(p.amount)}`).join(" + ")}{r.items ? " · por platos" : ""}</span>
+      <EInvoicePill e={r.einvoice} />
       <b>{fmt(r.total)}</b>
       {!r.voided && <button className="pos-btn" aria-label="Reimprimir" onClick={() => void print("receipt", tabReceiptTicket(tab, r, pos, { copy: true }))}><Printer size={14} /></button>}
       {!r.voided && canVoid(role) && <button className="pos-btn danger" aria-label="Anular" onClick={onVoid}><RotateCcw size={14} /></button>}

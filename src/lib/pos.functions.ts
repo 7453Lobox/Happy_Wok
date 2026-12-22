@@ -13,6 +13,23 @@ const payment = z.object({
   cashReceived: z.number().int().nonnegative().max(50_000_000).nullable().optional(),
   byCourier: z.boolean().optional(),
 });
+const customer = z.object({
+  docType: z.enum(['13', '31', '22', '41', '48']),
+  id: z.string().trim().max(20),
+  name: z.string().trim().max(120),
+  email: z.string().trim().max(120),
+  phone: z.string().trim().max(20),
+  address: z.string().trim().max(120),
+}).nullable().optional();
+const einvoiceConfig = z.object({
+  environment: z.enum(['sandbox', 'production']),
+  provider: z.literal('factus'),
+  rangeId: z.number().int().positive().nullable(),
+  creditRangeId: z.number().int().positive().nullable(),
+  resolution: z.object({ number: z.string().trim().max(40), prefix: z.string().trim().max(10), from: z.number().int().nonnegative(), to: z.number().int().nonnegative(), startDate: z.string().max(10), endDate: z.string().max(10) }),
+  issuer: z.object({ name: z.string().trim().max(120), nit: z.string().trim().max(20), address: z.string().trim().max(120), regime: z.string().trim().max(80) }),
+  tax: z.object({ kind: z.enum(['inc', 'none']), rate: z.number().min(0).max(30), included: z.boolean() }),
+});
 const modules = z.object({ caja: z.boolean(), cocina: z.boolean(), domicilios: z.boolean(), mesero: z.boolean(), facturacion: z.boolean() });
 const posSettings = z.object({
   kitchenScreen: z.boolean(),
@@ -36,7 +53,7 @@ const input = z.discriminatedUnion('action', [
   z.object({ action: z.literal('sendKitchen'), id: uuid }),
   z.object({ action: z.literal('kitchenBoard') }),
   z.object({ action: z.literal('setKitchen'), id: uuid, state: z.enum(['pending', 'preparing', 'done']) }),
-  z.object({ action: z.literal('charge'), id: uuid, tip: z.number().int().nonnegative().max(10_000_000).nullable(), payments: z.array(payment).min(1).max(6) }),
+  z.object({ action: z.literal('charge'), id: uuid, tip: z.number().int().nonnegative().max(10_000_000).nullable(), payments: z.array(payment).min(1).max(6), customer }),
   z.object({ action: z.literal('void'), id: uuid, reason: z.string().max(160) }),
   z.object({ action: z.literal('cancel'), id: uuid, reason: z.string().max(160) }),
   z.object({ action: z.literal('assign'), id: uuid, courierId: uuid }),
@@ -63,8 +80,13 @@ const input = z.discriminatedUnion('action', [
   z.object({ action: z.literal('attachToTab'), id: uuid }),
   z.object({ action: z.literal('claimComanda'), id: uuid }),
   z.object({ action: z.literal('chargeTab'), tabId: uuid, items: z.array(z.object({ id: uuid, qty: z.number().int().min(1).max(200) })).max(100).optional(),
-    amount: z.number().int().positive().max(50_000_000).optional(), tip: z.number().int().nonnegative().max(10_000_000), payments: z.array(payment).min(1).max(6) }),
+    amount: z.number().int().positive().max(50_000_000).optional(), tip: z.number().int().nonnegative().max(10_000_000), payments: z.array(payment).min(1).max(6), customer }),
   z.object({ action: z.literal('voidTab'), receiptId: uuid, reason: z.string().max(160) }),
+  z.object({ action: z.literal('einvoiceSetup') }),
+  z.object({ action: z.literal('setEinvoiceConfig'), config: einvoiceConfig }),
+  z.object({ action: z.literal('setEinvoiceSecrets'), username: z.string().trim().max(120), password: z.string().max(200), clientId: z.string().trim().max(200), clientSecret: z.string().max(300) }),
+  z.object({ action: z.literal('einvoiceTest') }),
+  z.object({ action: z.literal('einvoiceRetry'), id: uuid }),
 ]);
 export type PosInput = z.infer<typeof input>;
 
@@ -94,8 +116,19 @@ export const pos = createServerFn({ method: 'POST' })
         case 'sendKitchen': await s.requireActor(canUseCaja); return { kind: 'order' as const, order: await s.sendKitchen(data.id) };
         case 'kitchenBoard': await s.requireActor(canUseKitchen); return { kind: 'board' as const, ...(await s.kitchenBoard()) };
         case 'setKitchen': await s.requireActor(canUseKitchen); return { kind: 'order' as const, order: await s.setKitchen(data.id, data.state) };
-        case 'charge': { const a = await s.requireActor(canUseCaja); return { kind: 'order' as const, order: await s.charge(a, data.id, data.tip, data.payments) }; }
-        case 'void': { const a = await s.requireActor(canVoid); return { kind: 'void' as const, ...(await s.voidReceipt(a, data.id, data.reason)) }; }
+        case 'charge': {
+          const a = await s.requireActor(canUseCaja);
+          const order = await s.charge(a, data.id, data.tip, data.payments, data.customer ?? null);
+          // With the Facturación module, try to issue it now so the printed receipt carries the CUFE.
+          if (order.receipt) { const e = await import('./einvoice.server'); await e.emitNow(order.receipt.id); return { kind: 'order' as const, order: await s.oneOrder(e.db(), data.id) }; }
+          return { kind: 'order' as const, order };
+        }
+        case 'void': {
+          const a = await s.requireActor(canVoid);
+          const out = await s.voidReceipt(a, data.id, data.reason);
+          await (await import('./einvoice.server')).settleVoidNow(out.voided.id);
+          return { kind: 'void' as const, ...out };
+        }
         case 'cancel': await s.requireActor(canUseCaja); return { kind: 'order' as const, order: await s.cancelOrder(data.id, data.reason) };
         case 'assign': await s.requireActor(canUseCaja); return { kind: 'order' as const, order: await s.assignCourier(data.id, data.courierId) };
         case 'deliver': { const a = await s.requireActor((r) => canUseCaja(r) || canDeliver(r)); return { kind: 'order' as const, order: await s.markDelivered(a, data.id, data.payments ?? null) }; }
@@ -122,13 +155,43 @@ export const pos = createServerFn({ method: 'POST' })
             case 'releaseTab': await s.requireActor(canWait); return { kind: 'ok' as const, ...(await m.releaseTab(data.tabId)) };
             case 'attachToTab': await s.requireActor(canUseCaja); return { kind: 'tab' as const, tab: await m.attachToTab(data.id) };
             case 'claimComanda': await s.requireActor(canUseCaja); return { kind: 'claim' as const, order: await m.claimComanda(data.id) };
-            case 'chargeTab': { const a = await s.requireActor(canUseCaja); return { kind: 'tabCharged' as const, ...(await m.chargeTab(a, data.tabId, { items: data.items, amount: data.amount }, data.tip, data.payments)) }; }
-            case 'voidTab': { const a = await s.requireActor(canVoid); return { kind: 'tab' as const, tab: await m.voidTabReceipt(a, data.receiptId, data.reason) }; }
+            case 'chargeTab': {
+              const a = await s.requireActor(canUseCaja);
+              const out = await m.chargeTab(a, data.tabId, { items: data.items, amount: data.amount }, data.tip, data.payments, data.customer ?? null);
+              const e = await import('./einvoice.server');
+              await e.emitNow(out.receipt.id);
+              const tab = await m.oneTab(e.db(), data.tabId);
+              return { kind: 'tabCharged' as const, tab, receipt: tab.receipts.find((r) => r.id === out.receipt.id) ?? out.receipt };
+            }
+            case 'voidTab': {
+              const a = await s.requireActor(canVoid);
+              const tab = await m.voidTabReceipt(a, data.receiptId, data.reason);
+              await (await import('./einvoice.server')).settleVoidNow(data.receiptId);
+              return { kind: 'tab' as const, tab };
+            }
+            case 'einvoiceRetry': {
+              await s.requireActor(canUseCaja);
+              const e = await import('./einvoice.server');
+              await e.retry(data.id);
+              return { kind: 'einvoices' as const, einvoices: await e.attention() };
+            }
+            default: {
+              // Facturación electrónica settings: developer only (Super Admin).
+              await s.requireActor((r) => r === 'superadmin');
+              const e = await import('./einvoice.server');
+              switch (data.action) {
+                case 'setEinvoiceConfig': await e.writeConfig(data.config); break;
+                case 'setEinvoiceSecrets': await e.writeSecrets(data); break;
+                case 'einvoiceTest': return { kind: 'ranges' as const, ranges: await e.testConnection() };
+              }
+              const config = await e.readConfig();
+              return { kind: 'einvoiceSetup' as const, config, secrets: await e.secretsStatus(), keyReady: e.secretKeyReady(), lastNumber: await e.lastNumberUsed() };
+            }
           }
         }
       }
     } catch (e) {
-      if (s.isPosError(e)) throw new Error(e.message);
+      if (s.isPosError(e) || (e instanceof Error && e.name === 'EInvoiceError')) throw new Error(e.message);
       console.error('Caja: error', e instanceof Error ? e.message.slice(0, 200) : 'Error');
       throw new Error('No se pudo completar la operación. Inténtalo de nuevo.');
     }

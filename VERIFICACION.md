@@ -41,6 +41,12 @@
 - Conector probado con impresoras de red simuladas: 7 tickets correctos (2 comandas en la impresora de cocina; comprobantes, despacho, liquidación y cierre en la de caja), con corte y apertura de cajón. Rechaza sitios no autorizados.
 - Pendiente de probar en el sitio real: el `.exe` en un Windows con la impresora térmica del cliente.
 
+## v5.0 · Fase 3 · Facturación electrónica · Comprobado
+- 101 pruebas automáticas (+ impuesto incluido y totales, documento para Factus, cliente con NIT/CC, nota crédito, resolución y avisos, bloque del comprobante con CUFE y QR en ESC/POS y navegador, cifrado de credenciales). TypeScript y compilación sin errores.
+- `update.sql` dos veces sobre la base de prueba y `schema.sql`/`import.sql` en bases nuevas; `einvoices` con la collation de `receipts`.
+- Navegador (WebKit, escritorio y 360 px, sin desborde) contra un servidor local que imita la API V2 de Factus: credenciales cifradas en la base, probar conexión y elegir rangos, pedido facturado como consumidor final, mesa con NIT y correo, proveedor caído (pendiente, cola en Caja, reintento), cliente rechazado (motivo visible, la venta sigue), anulación con nota crédito.
+- Pendiente: probar contra el sandbox real de Factus con credenciales (confirmar la ubicación del QR y el formato de los errores en sus respuestas) y en la impresora térmica real.
+
 ## v4.3 · Comprobado
 - 89 pruebas automáticas (+ límites por rol y límites editados). TypeScript y compilación sin errores.
 - Navegador (WebKit/iPhone 360 px y escritorio, sin desborde): Super Admin guarda los límites; Equipo muestra el uso por rol y marca «(completo)»; el servidor rechaza una cajera de más aunque se fuerce la petición; ya no aparecen los avisos del nombre.

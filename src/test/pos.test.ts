@@ -73,7 +73,7 @@ const order: PosOrder = {
   tabId: null, round: null, source: "web", waiterId: null, waiter: "", servedAt: null, comandaPrinted: false, collected: null,
 };
 const receipt: PosReceipt = { id: "r1", prefix: "HW", number: 123, subtotal: 70000, tip: 7000, total: 77000, createdAt: "2026-12-21T17:40:00.000Z", cashier: "caja", voided: false,
-  payments: [{ id: "p1", method: "efectivo", amount: 77000, reference: "", cashReceived: null, byCourier: true, settled: false }] };
+  payments: [{ id: "p1", method: "efectivo", amount: 77000, reference: "", cashReceived: null, byCourier: true, settled: false }], einvoice: null };
 
 describe("tickets", () => {
   it("comanda has no prices and shows the delivery address", () => {
