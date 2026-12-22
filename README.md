@@ -19,6 +19,12 @@ Suscripción y Pagos funcionan igual que en Cuadrados. **`database/import.sql` c
 ### Fotos
 Solo hay 4 fotos reales (bowl con queso, ejecutivo con crocante, bowl con carne y fachada). Los platos sin foto usan ilustraciones de la marca por categoría. Sube las fotos reales desde **Editar menú → Editar → Subir foto**.
 
+## Novedades v5.2 · Planes y precios definidos
+- Módulos al mes: Caja $43.300, Pantalla de cocina $36.700, Mesero $32.900 y Domicilios $27.100 (separados suman $140.000). Paquete Restaurante Completo: **$89.900**. Pro con el paquete: $159.900/mes.
+- Los módulos se ofrecen solo en Pro y Multi-Sedes.
+- Facturación electrónica: $25.000/mes de gestión; el restaurante contrata y paga a Factus directamente.
+- Descripciones de los planes actualizadas. Son valores de fábrica: si ya hay precios guardados en «Planes y precios», mandan los guardados.
+
 ## Novedades v5.1 · Super Admin «Planes y precios»
 - Nueva tarjeta en Super Admin para editar sin tocar código: planes (nombre, nombre Full, anual sin landing, valor de la landing, mensualidad, nota, características, próximamente), módulos (precio, descripción, planes donde se ofrece, próximamente), paquete (nombre, precio, módulos), descuentos de 6 y 12 meses, sede adicional y días de aviso.
 - Un solo origen de precios: Suscripción, Pagos, Módulos y el cobro en el servidor (Wompi y transferencias) usan lo guardado en `site_settings.pricing`. Sin nada guardado se usan los valores de fábrica. Los cambios aplican a los pagos siguientes.
@@ -90,7 +96,7 @@ Todo se activa por restaurante en **Super Admin → Módulos contratados**. Sin 
 - **Domicilios**: rol **Domiciliario** (no cuenta en el límite de cuentas). La caja asigna, se imprime el ticket de despacho (dirección, lo que hay que cobrar y el cambio), el domiciliario marca «Entregado» desde su celular y la caja hace la **liquidación** del efectivo.
 - **Impresoras**: Ajustes de caja → Impresoras. Con el **Conector de impresoras Happy Wok** (Windows, `public/downloads/Conector-Impresoras-HappyWok.zip`) los tickets salen directo en ESC/POS a una impresora USB instalada en Windows o de red (IP:9100), con corte y cajón monedero. Sin conector, se usa la impresión del navegador. Cada computador guarda sus impresoras.
 - **Roles nuevos**: Caja, Cocina y Domiciliario (el anterior «Cocina / Caja» sigue funcionando).
-- **Precios**: Pro $70.000/mes, Multi $90.000/mes; módulos Caja $33.300, Pantalla de cocina $26.700, Mesero $22.900, Domicilios $17.100 (los cuatro = $100.000); facturación electrónica = costo del proveedor + $25.000. Pagos de 6 meses con 10 % y de 12 meses con 15 % de descuento.
+- **Precios**: Pro $70.000/mes, Multi $90.000/mes; módulos: ver los precios vigentes en «Novedades v5.2». Pagos de 6 meses con 10 % y de 12 meses con 15 % de descuento.
 
 **Actualizar**: los mismos pasos de siempre; `database/update.sql` es obligatorio (crea las tablas de caja y agrega columnas). Se puede ejecutar varias veces.
 

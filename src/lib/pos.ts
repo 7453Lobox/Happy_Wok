@@ -21,7 +21,7 @@ export const MODULE_INFO: { key: keyof Modules; name: string; desc: string; soon
   { key: "cocina", name: "Pantalla de cocina", desc: "Tablero Pendiente · En preparación · Terminado en una tablet o televisor." },
   { key: "domicilios", name: "Domicilios", desc: "Rol Domiciliario, asignación desde caja y liquidación del efectivo." },
   { key: "mesero", name: "Mesero", desc: "App del mesero en el celular: mapa de mesas, rondas a cocina, cuenta por mesa y dividir la cuenta." },
-  { key: "facturacion", name: "Facturación electrónica", desc: "Factura electrónica ante la DIAN con proveedor tecnológico (Factus): CUFE y QR en el comprobante, nota crédito al anular." },
+  { key: "facturacion", name: "Facturación electrónica", desc: "Factura electrónica ante la DIAN con proveedor tecnológico (Factus): CUFE y QR en el comprobante, nota crédito al anular. El restaurante contrata y paga a Factus directamente." },
 ];
 
 /** Restaurant settings for caja (Administrador / Propietario). */

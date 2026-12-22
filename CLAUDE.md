@@ -12,13 +12,13 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Carpeta: `/home/xatrix/web/happywok.xatrix.co/private/happy-wok`.
 - Base de datos: MariaDB 11.4, `xatrix_happytrix_db`.
 - Otros sitios en el mismo VPS: Cuadrados Burger :3000, Garden House :3001, menuyapp :3002, mjautopartes :3007.
-- Versión en producción: **v3.2** (el intento de subir v4 no copió los archivos). En GitHub (`main`) está la v5.1 (Fase 3 facturación electrónica + Planes y precios); ZIP `happy-wok-hestia_v5.1.zip` generado, pendiente de desplegar con los pasos del README.
+- Versión en producción: **v3.2** (el intento de subir v4 no copió los archivos). En GitHub (`main`) está la v5.2 (Fase 3 facturación electrónica + Planes y precios definidos). El ZIP v5.1 trae los precios anteriores; falta generar el v5.2 cuando se pida y desplegarlo con los pasos del README.
 
 ## Stack
 - TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
 - GSAP (animaciones de scroll: Parallax, Reveal, Pinned, Expand, Horizontal), zod, bcryptjs, jspdf, qrcode.
 - Réplica adaptada de "Cuadrados Burger".
-- Comandos: `npm install --legacy-peer-deps`, `npm run test` (108 pruebas en v5.1; 69 en v3.2), `npm run build`, `npm run account`.
+- Comandos: `npm install --legacy-peer-deps`, `npm run test` (109 pruebas en v5.2; 108 en v5.1; 69 en v3.2), `npm run build`, `npm run account`.
 - Conector de impresoras para Windows en `connector/` (se compila con `connector/build.sh`; genera `public/downloads/Conector-Impresoras-HappyWok.zip`, que sí va en git porque el panel lo ofrece).
 
 ## Funcionalidad
@@ -44,9 +44,9 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Digital Esencial: $1.150.000/año, menú O landing, sin mensualidad.
 - Pro Autogestionable Full: con landing $2.150.000/año + $70.000/mes; sin landing $1.500.000/año + $70.000/mes. El SuperAdmin puede regalar la landing.
 - Multi-Sedes & Cadenas: con landing $2.650.000/año + $90.000/mes; sin landing $2.150.000/año + $90.000/mes. Sede adicional: + $650.000 y $90.000/mes.
-- Módulos/mes: Caja $33.300 · Pantalla de cocina $26.700 · Mesero $22.900 · Domicilios $17.100. Paquete Restaurante Completo (los cuatro) $100.000/mes. Facturación electrónica: costo del proveedor + $25.000 (próximamente).
+- Módulos/mes: Caja $43.300 · Pantalla de cocina $36.700 · Mesero $32.900 · Domicilios $27.100 (suman $140.000). Paquete Restaurante Completo (los cuatro) $89.900/mes. Solo en Pro y Multi-Sedes. Facturación electrónica: $25.000/mes de gestión; el restaurante paga a Factus directamente.
 - Descuentos: 10 % pagando 6 meses, 15 % pagando 12 meses.
-- Ejemplo: Pro Full + paquete completo = $170.000/mes + anualidad.
+- Ejemplo: Pro Full + paquete completo = $159.900/mes + anualidad.
 - Competencia: Fudo, armado equivalente ≈ $290.000/mes + IVA, sin web ni marca propia.
 
 ## Reglas de trabajo
@@ -84,7 +84,7 @@ systemctl restart happywok.service
 - Probar el conector de impresoras (.exe) en el PC de caja con la impresora real del cliente (modelo aún desconocido).
 - Revisar el responsive en móviles.
 - Desplegar v5.1 en el VPS con los pasos del README (verifican la copia antes de seguir).
-- Definir los planes con los módulos nuevos y sus precios (se cargan en «Planes y precios»).
+- Multi-Sedes: la app todavía maneja una sola sede (`SEDES[0]`) y el cobro no suma las sedes adicionales; falta desarrollarlo antes de venderlo.
 - Fase 3: hecha con Factus; falta probar con credenciales del sandbox real e implementar Alegra y Siigo.
 - Nueva propuesta comercial en PDF con precios vigentes, página de módulos, comparación con Fudo y validez de 7 días.
 - Del README: 2FA para "Borrar todos los pedidos", límite de peticiones (configurar en Cloudflare/Hestia), fechas reales de suscripción y credenciales Wompi.

@@ -12,12 +12,12 @@ export const SITE_MODE_LABEL: Record<SiteMode, string> = { full: "Menú + Landin
 export const LANDING_FEATURE = "Landing principal con animaciones de scroll";
 
 export const PLANS: Plan[] = [
-  { id: "esencial", name: "Digital Esencial", setup: 1150000, landingAddon: 0, monthly: 0, note: "Pago anual · Menú o Landing, a elección",
-    features: ["Carta web interactiva o landing principal", "Alojado en el servidor de Xatrix por 12 meses", "Carrito con pedidos a WhatsApp (0% comisión)", "Opciones por plato y formas de pago", "3 temas visuales", "QR en PDF y JPG", "Soporte y 3 actualizaciones al mes"] },
-  { id: "pro", name: "Pro Autogestionable", fullName: "Pro Autogestionable Full", setup: 1500000, landingAddon: 650000, monthly: 70000, note: "+ $70.000/mes servidor y mantenimiento · Incluye landing",
-    features: ["Todo lo de Digital Esencial", "Landing principal con animaciones de scroll", "Panel de administración completo", "Cuentas por rol (administrador, caja, cocina, meseros y domiciliarios)", "Fotos desde el celular", "Disponible / Agotado al instante", "Vista de tarjetas y clásica", "Menú Digital QR con logo", "Acceso seguro sin registro público"] },
-  { id: "multi", name: "Multi-Sedes & Cadenas", setup: 2150000, landingAddon: 500000, monthly: 90000, note: "+ $650.000 y $90.000/mes por sede adicional · Incluye landing",
-    features: ["Todo lo de Pro Autogestionable", "Landing principal con animaciones de scroll", "Sedes ilimitadas", "WhatsApp por sede", "QR independiente por sede", "Cuentas por punto de venta", "Facturación consolidada"] },
+  { id: "esencial", name: "Digital Esencial", setup: 1150000, landingAddon: 0, monthly: 0, note: "Pago anual, sin mensualidad · Menú o landing, a elección",
+    features: ["Carta web interactiva o landing principal", "Diseño con tu marca y tus colores", "Carrito con pedidos a WhatsApp (0% comisión)", "Opciones por plato y formas de pago", "Código QR listo para imprimir", "Alojado en el servidor de Xatrix por 12 meses", "Soporte y 3 actualizaciones al mes"] },
+  { id: "pro", name: "Pro Autogestionable", fullName: "Pro Autogestionable Full", setup: 1500000, landingAddon: 650000, monthly: 70000, note: "+ $70.000/mes servidor y mantenimiento · Incluye landing · Con Restaurante Completo: $159.900/mes",
+    features: ["Todo lo de Digital Esencial", "Landing principal con animaciones de scroll", "Panel para editar platos, precios y fotos desde el celular", "Disponible / Agotado al instante", "Dashboard de pedidos y ventas", "Menú Digital QR con tu logo y número de mesa", "Cuentas por rol con acceso seguro", "Módulos opcionales: Caja, Cocina, Mesero, Domicilios y Facturación electrónica"] },
+  { id: "multi", name: "Multi-Sedes & Cadenas", setup: 2150000, landingAddon: 500000, monthly: 90000, note: "+ $90.000/mes servidor y mantenimiento · Incluye landing · Sede adicional: $650.000/año + $90.000/mes",
+    features: ["Todo lo de Pro Autogestionable", "Landing principal con animaciones de scroll", "Sedes ilimitadas", "WhatsApp por sede", "QR independiente por sede", "Cuentas por punto de venta", "Un solo cobro para todas tus sedes"] },
   { id: "ar", name: "Menú 3D & Realidad Aumentada", setup: 0, landingAddon: 0, monthly: 0, note: "Próximamente", soon: true,
     features: ["Platos en 3D 360°", "Realidad aumentada en la mesa", "Sin descargar apps", "Add-on para Pro y Multi-Sedes"] },
 ];
@@ -25,8 +25,8 @@ export const EXTRA_BRANCH_SETUP = 650000;
 export const EXTRA_BRANCH_MONTHLY = 90000;
 export const REMINDER_DAYS = 5;
 /** Monthly fee of each contracted module. Caja, Pantalla de cocina, Mesero and Domicilios together are the "Restaurante Completo" pack. */
-export const MODULE_PRICES = { caja: 33300, cocina: 26700, mesero: 22900, domicilios: 17100, facturacion: 25000 } as const;
-export const PACK_PRICE = 100000;
+export const MODULE_PRICES = { caja: 43300, cocina: 36700, mesero: 32900, domicilios: 27100, facturacion: 25000 } as const;
+export const PACK_PRICE = 89900;
 export type ModuleKey = keyof typeof MODULE_PRICES;
 export const MODULE_KEYS = Object.keys(MODULE_PRICES) as ModuleKey[];
 
@@ -46,11 +46,11 @@ export type Pricing = {
 export const DEFAULT_PRICING: Pricing = {
   plans: PLANS,
   modules: {
-    caja: { price: MODULE_PRICES.caja, desc: "", soon: false, plans: ["esencial", "pro", "multi"] },
-    cocina: { price: MODULE_PRICES.cocina, desc: "", soon: false, plans: ["esencial", "pro", "multi"] },
-    mesero: { price: MODULE_PRICES.mesero, desc: "", soon: false, plans: ["esencial", "pro", "multi"] },
-    domicilios: { price: MODULE_PRICES.domicilios, desc: "", soon: false, plans: ["esencial", "pro", "multi"] },
-    facturacion: { price: MODULE_PRICES.facturacion, desc: "", soon: false, plans: ["esencial", "pro", "multi"] },
+    caja: { price: MODULE_PRICES.caja, desc: "", soon: false, plans: ["pro", "multi"] },
+    cocina: { price: MODULE_PRICES.cocina, desc: "", soon: false, plans: ["pro", "multi"] },
+    mesero: { price: MODULE_PRICES.mesero, desc: "", soon: false, plans: ["pro", "multi"] },
+    domicilios: { price: MODULE_PRICES.domicilios, desc: "", soon: false, plans: ["pro", "multi"] },
+    facturacion: { price: MODULE_PRICES.facturacion, desc: "", soon: false, plans: ["pro", "multi"] },
   },
   pack: { name: "Restaurante Completo", price: PACK_PRICE, modules: ["caja", "cocina", "mesero", "domicilios"] },
   discounts: { semester: 10, year: 15 },

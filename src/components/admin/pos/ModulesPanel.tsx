@@ -37,7 +37,7 @@ export function ModulesPanel() {
               onClick={() => setM((x) => ({ ...x, [info.key]: !x[info.key], ...(info.key === "caja" && on ? { cocina: false, domicilios: false, mesero: false, facturacion: false } : {}) }))}>
               <b>{info.name} {locked ? <small className="text-xs font-normal">· {mp.soon ? "Próximamente" : "No incluido en el plan"}</small> : <span className={`pos-pill ${on ? "green" : "muted"}`}>{on ? "Activo" : "Inactivo"}</span>}</b>
               <span>{mp.desc || info.desc}</span>
-              <span className="font-semibold text-foreground">{info.key === "facturacion" ? `Costo del proveedor + ${fmt(mp.price)} de gestión` : `+ ${fmt(mp.price)} / mes`}</span>
+              <span className="font-semibold text-foreground">{info.key === "facturacion" ? `+ ${fmt(mp.price)} / mes de gestión (Factus se paga aparte)` : `+ ${fmt(mp.price)} / mes`}</span>
             </button>
           );
         })}

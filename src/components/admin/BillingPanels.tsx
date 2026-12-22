@@ -27,7 +27,7 @@ function useBilling() {
   return useQuery({ queryKey: ["billing"], queryFn: () => get() });
 }
 
-const DESC: Record<string, string> = { esencial: "Tu carta digital lista para vender", pro: "Para restaurantes que gestionan su carta", multi: "Para cadenas y varias sedes", ar: "Platos en 3D y realidad aumentada" };
+const DESC: Record<string, string> = { esencial: "Tu carta o tu landing en internet, lista para recibir pedidos por WhatsApp", pro: "Administra tu carta desde el celular y suma caja, cocina, meseros y domicilios cuando los necesites", multi: "Todo lo de Pro para restaurantes con varias sedes", ar: "Platos en 3D y realidad aumentada" };
 const LIMIT: Record<string, { cuentas: number; sedes: number }> = { esencial: { cuentas: 0, sedes: 1 }, pro: { cuentas: 4, sedes: 1 }, multi: { cuentas: 4, sedes: 99 }, ar: { cuentas: 0, sedes: 1 } };
 const pc = "rounded-xl border border-[color-mix(in_oklab,var(--foreground)_14%,transparent)] bg-[color-mix(in_oklab,var(--background)_82%,transparent)]";
 const pill = "w-full rounded-full bg-primary py-3 text-base font-bold text-primary-foreground shadow-[0_8px_20px_-10px_var(--primary)] transition hover:brightness-110 disabled:opacity-50";

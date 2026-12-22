@@ -41,6 +41,10 @@
 - Conector probado con impresoras de red simuladas: 7 tickets correctos (2 comandas en la impresora de cocina; comprobantes, despacho, liquidación y cierre en la de caja), con corte y apertura de cajón. Rechaza sitios no autorizados.
 - Pendiente de probar en el sitio real: el `.exe` en un Windows con la impresora térmica del cliente.
 
+## v5.2 · Precios y descripciones de los planes · Comprobado
+- 109 pruebas automáticas. TypeScript y compilación sin errores.
+- Navegador (Edge): Suscripción, Módulos y Pagos con los precios nuevos, sin desborde a 1280, 390 y 360 px. En Digital Esencial los módulos salen bloqueados y el servidor también los rechaza.
+
 ## v5.1 · Planes y precios · Comprobado
 - 108 pruebas automáticas (+ valores de fábrica, datos inválidos, cobro con precios guardados, paquete, avisos e historial). TypeScript y compilación sin errores.
 - `update.sql` dos veces sobre la base con collations mezcladas (`pricing_log.changed_by` queda igual a `accounts.id`) y `schema.sql`/`import.sql` en bases nuevas.

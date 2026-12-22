@@ -22,10 +22,10 @@ describe("billing", () => {
   });
   it("modules and prepaid discounts", () => {
     expect(modulesMonthly({ caja: true, cocina: true, mesero: true, domicilios: true })).toBe(PACK_PRICE);
-    expect(monthlyAmount("pro", 0, PACK_PRICE)).toBe(170000);
-    expect(periodAmount("month", 170000)).toBe(170000);
-    expect(periodAmount("semester", 170000)).toBe(918000);
-    expect(periodAmount("year", 170000)).toBe(1734000);
+    expect(monthlyAmount("pro", 0, PACK_PRICE)).toBe(159900);
+    expect(periodAmount("month", 159900)).toBe(159900);
+    expect(periodAmount("semester", 159900)).toBe(863500);
+    expect(periodAmount("year", 159900)).toBe(1631000);
   });
   it("extends from today when expired", () => {
     expect(extendPaidUntil("2026-12-10", 1, new Date("2026-12-01"))).toBe("2027-01-10");

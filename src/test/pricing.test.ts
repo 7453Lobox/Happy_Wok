@@ -35,13 +35,21 @@ describe("Planes y precios editables", () => {
     expect(packApplies(all, p)).toBe(true);
     expect(modulesMonthly(all, p)).toBe(90000);
     expect(modulesMonthly({ ...all, facturacion: true }, p)).toBe(115000);
-    expect(modulesMonthly({ caja: true, cocina: true }, p)).toBe(60000);
+    expect(modulesMonthly({ caja: true, cocina: true }, p)).toBe(80000);
     expect(packApplies({ caja: true }, custom((x) => { x.pack.modules = ["caja"]; }))).toBe(false);
   });
   it("nombre del plan y precio del módulo editables", () => {
     const p = custom((x) => { x.plans[1]!.fullName = "Pro Total"; x.modules.caja.price = 40000; });
     expect(planLabel("pro", "full", p)).toBe("Pro Total");
     expect(modulesMonthly({ caja: true }, p)).toBe(40000);
+  });
+  it("precios v5.2: módulos solo en Pro y Multi, y el paquete ahorra", () => {
+    const m = DEFAULT_PRICING.modules;
+    expect([m.caja.price, m.cocina.price, m.mesero.price, m.domicilios.price, m.facturacion.price]).toEqual([43300, 36700, 32900, 27100, 25000]);
+    for (const x of Object.values(m)) expect(x.plans).toEqual(["pro", "multi"]);
+    const sum = DEFAULT_PRICING.pack.modules.reduce((s, k) => s + m[k].price, 0);
+    expect(sum - DEFAULT_PRICING.pack.price).toBe(50100);
+    for (const p of DEFAULT_PRICING.plans) expect(p.note.length).toBeLessThanOrEqual(160);
   });
   it("avisos antes de guardar", () => {
     expect(pricingWarnings(DEFAULT_PRICING)).toEqual([]);
