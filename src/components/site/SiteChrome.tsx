@@ -1,15 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { CookingPot, Instagram, MessageCircle, Moon, ShoppingBag, Sun, Volume2, VolumeX } from "lucide-react";
-import logo from "@/assets/logo.png";
-import { LINKS, SEDES, SLOGAN, fmt, waLink } from "@/data/menu";
+import { CookingPot, Facebook, Instagram, MessageCircle, Moon, Music2, ShoppingBag, Sun, Volume2, VolumeX } from "lucide-react";
+import { fmt } from "@/data/menu";
+import { useBrand } from "@/lib/brand-context";
 import { useCart } from "@/lib/cart";
 import { loadMuted, playCartToggleSound, setMuted } from "@/lib/sfx";
 
 type Theme = "happy" | "dark" | "light";
-const SEDE = SEDES[0];
 
-/** Theme (Happy Wok, dark, light) remembered in this browser and shared with the admin panel. */
+/** Theme (brand, dark, light) remembered in this browser and shared with the admin panel. */
 export function useSiteTheme() {
   const [theme, setTheme] = useState<Theme>("happy");
   useEffect(() => {
@@ -28,11 +27,12 @@ export function Topbar({ page, ordering = true, menuOnly = false }: { page: "hom
   const { count, setOpen } = useCart();
   useEffect(() => { setMute(loadMuted()); }, []);
   const home = page === "home";
+  const { name, logoSrc, info } = useBrand();
   return (
     <div className="topbar">
       {home
-        ? <a href="#top" className="top-logo" aria-label="Happy Wok, inicio"><img src={logo} alt="Happy Wok" width={44} height={44} /><span>HAPPY WOK</span></a>
-        : <Link to="/" className="top-logo" aria-label="Happy Wok, inicio"><img src={logo} alt="Happy Wok" width={44} height={44} /><span>HAPPY WOK</span></Link>}
+        ? <a href="#top" className="top-logo" aria-label={`${name}, inicio`}><img src={logoSrc} alt={name} width={44} height={44} /><span>{info.upper}</span></a>
+        : <Link to="/" className="top-logo" aria-label={`${name}, inicio`}><img src={logoSrc} alt={name} width={44} height={44} /><span>{info.upper}</span></Link>}
       {!menuOnly && (
         <nav className="top-links" aria-label="Secciones">
           <a href={home ? "#arroces" : "/#arroces"}>Arroces</a>
@@ -43,7 +43,7 @@ export function Topbar({ page, ordering = true, menuOnly = false }: { page: "hom
       )}
       <div className="top-actions">
         <div className="theme-seg" role="group" aria-label="Tema">
-          <button className={theme === "happy" ? "on" : ""} onClick={() => setTheme("happy")} title="Tema Happy Wok" aria-label="Tema Happy Wok"><CookingPot size={15} /></button>
+          <button className={theme === "happy" ? "on" : ""} onClick={() => setTheme("happy")} title={`Tema ${name}`} aria-label={`Tema ${name}`}><CookingPot size={15} /></button>
           <button className={theme === "dark" ? "on" : ""} onClick={() => setTheme("dark")} title="Tema oscuro" aria-label="Tema oscuro"><Moon size={15} /></button>
           <button className={theme === "light" ? "on" : ""} onClick={() => setTheme("light")} title="Tema claro" aria-label="Tema claro"><Sun size={15} /></button>
         </div>
@@ -54,7 +54,7 @@ export function Topbar({ page, ordering = true, menuOnly = false }: { page: "hom
           ? <button className="cart-pill" onClick={() => { playCartToggleSound(); setOpen(true); }} aria-label="Ver mi pedido">
               <ShoppingBag size={17} /><span className="hide-xs">Mi pedido</span><em>{count}</em>
             </button>
-          : <a className="cart-pill" href={waLink(SEDE.whatsapp)} target="_blank" rel="noopener noreferrer" aria-label="Pedir por WhatsApp">
+          : <a className="cart-pill" href={info.wa()} target="_blank" rel="noopener noreferrer" aria-label="Pedir por WhatsApp">
               <MessageCircle size={17} /><span className="hide-xs">Pedir</span>
             </a>}
       </div>
@@ -63,21 +63,24 @@ export function Topbar({ page, ordering = true, menuOnly = false }: { page: "hom
 }
 
 export function SiteFooter() {
+  const { name, tagline, slogan, logoSrc, info } = useBrand();
   return (
     <footer className="hw-foot">
       <div className="hw-wrap hw-foot-row">
-        <div className="hw-foot-brand"><img src={logo} alt="Happy Wok" width={64} height={64} loading="lazy" /><div><b>HAPPY WOK</b><span>Arroces y Wok · Asados</span></div></div>
-        <p className="hw-foot-slogan">“{SLOGAN}”</p>
+        <div className="hw-foot-brand"><img src={logoSrc} alt={name} width={64} height={64} loading="lazy" /><div><b>{info.upper}</b><span>{tagline}</span></div></div>
+        <p className="hw-foot-slogan">“{slogan}”</p>
         <div className="social">
-          <a href={LINKS.instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram de Happy Wok"><Instagram /></a>
-          <a href={waLink(SEDE.whatsapp)} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp de Happy Wok"><MessageCircle /></a>
+          {info.instagram && <a href={info.instagram} target="_blank" rel="noopener noreferrer" aria-label={`Instagram de ${name}`}><Instagram /></a>}
+          {info.facebook && <a href={info.facebook} target="_blank" rel="noopener noreferrer" aria-label={`Facebook de ${name}`}><Facebook /></a>}
+          {info.tiktok && <a href={info.tiktok} target="_blank" rel="noopener noreferrer" aria-label={`TikTok de ${name}`}><Music2 /></a>}
+          <a href={info.wa()} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp de ${name}`}><MessageCircle /></a>
         </div>
       </div>
       <div className="hw-wrap hw-foot-legal">
         <p>Precios en pesos colombianos · Carta vigente · El domicilio se confirma por WhatsApp</p>
-        <p>© 2026 Happy Wok · Arroces y Wok - Todos los derechos reservados. · Sitio desarrollado por <a className="foot-link" href="https://www.xatrix.co/" target="_blank" rel="noopener noreferrer">Xatrix.co</a></p>
+        <p>© 2026 {[name, info.tagShort].filter(Boolean).join(" · ")} - Todos los derechos reservados. · Sitio desarrollado por <a className="foot-link" href="https://www.xatrix.co/" target="_blank" rel="noopener noreferrer">Xatrix.co</a></p>
       </div>
-      <div className="hw-foot-big" aria-hidden>HAPPY WOK · HAPPY WOK</div>
+      <div className="hw-foot-big" aria-hidden>{info.upper} · {info.upper}</div>
     </footer>
   );
 }

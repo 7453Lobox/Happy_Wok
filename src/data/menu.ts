@@ -171,29 +171,6 @@ export const MENU: Category[] = [
   },
 ];
 
-export const SEDES = [
-  {
-    id: "barranquilla",
-    name: "Barranquilla",
-    region: "Atlántico",
-    address: "Carrera 27 # 46-20",
-    whatsapp: "573203056948",
-    phoneLabel: "320 305 6948",
-    principal: true,
-    map: "https://www.google.com/maps/search/?api=1&query=Carrera+27+%2346-20+Barranquilla+Atl%C3%A1ntico",
-  },
-] as const;
-
-export const HOURS = "Todos los días · 10:00 a. m. – 8:00 p. m.";
-export const SLOGAN = "Sabemos lo que te hará feliz";
-
-export const WA_GREETING = "¡Hola Happy Wok! 🥘 Quiero hacer un pedido. ¿Me ayudan?";
-export const waLink = (num: string) => `https://api.whatsapp.com/send?phone=${num}&text=${encodeURIComponent(WA_GREETING)}`;
-
-export const LINKS = {
-  instagram: "https://www.instagram.com/happywokcol/",
-};
-
 export const fmt = (n: number) => "$" + n.toLocaleString("es-CO").replace(/,/g, ".");
 
 /** Price for a size; dishes without sizes always use `price`. */

@@ -2,9 +2,11 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Clock3, MapPin, MessageCircle } from "lucide-react";
-import { HOURS, MENU as BASE_MENU, SEDES, waLink, type Category, type MenuItem } from "@/data/menu";
+import { MENU as BASE_MENU, type Category, type MenuItem } from "@/data/menu";
 import { publicMenu } from "@/lib/menu-merge";
 import { menuRowsQuery } from "@/lib/menu-query";
+import { brandFrom, brandInfo } from "@/lib/brand";
+import { useBrand } from "@/lib/brand-context";
 import { CartProvider } from "@/lib/cart";
 import { playClickSound } from "@/lib/sfx";
 import { Carta } from "@/components/site/Carta";
@@ -13,25 +15,27 @@ import { CartDrawer } from "@/components/site/CartDrawer";
 import { FloatCart, SiteFooter, Topbar } from "@/components/site/SiteChrome";
 
 const SITE = "https://happywok.xatrix.co/carta";
-const SEDE = SEDES[0];
 
 export const Route = createFileRoute("/carta")({
-  head: () => ({
-    meta: [
-      { title: "Carta · Happy Wok · Arroces al wok y asados en Barranquilla" },
-      { name: "description", content: "Carta completa de Happy Wok: entradas, 13 arroces al wok en tamaño Medio o Grande, ejecutivos, chop suey, espaguetis, asados, sopas, menú infantil y bebidas. Pide por WhatsApp." },
-      { property: "og:title", content: "Carta de Happy Wok" },
-      { property: "og:description", content: "Mira la carta completa y arma tu pedido por WhatsApp." },
-      { property: "og:type", content: "website" },
-      { property: "og:url", content: SITE },
-    ],
-    links: [{ rel: "canonical", href: SITE }],
-  }),
   loader: async ({ context }) => {
     const d = await context.queryClient.ensureQueryData(menuRowsQuery).catch(() => ({ rows: [], stock: {}, siteMode: "full" as const, pos: { tips: false, tipOptions: [5, 10] } }));
     // "Solo landing": there is no menu page, send visitors to the landing.
     if (d.siteMode === "landing") throw redirect({ to: "/" });
     return d;
+  },
+  head: ({ matches }) => {
+    const b = brandFrom(matches);
+    return {
+    meta: [
+      { title: `Carta · ${brandInfo(b).title}` },
+      { name: "description", content: `Carta completa de ${b.name}: entradas, 13 arroces al wok en tamaño Medio o Grande, ejecutivos, chop suey, espaguetis, asados, sopas, menú infantil y bebidas. Pide por WhatsApp.` },
+      { property: "og:title", content: `Carta de ${b.name}` },
+      { property: "og:description", content: "Mira la carta completa y arma tu pedido por WhatsApp." },
+      { property: "og:type", content: "website" },
+      { property: "og:url", content: SITE },
+    ],
+    links: [{ rel: "canonical", href: SITE }],
+    };
   },
   component: Page,
 });
@@ -45,6 +49,7 @@ function Page() {
 }
 
 function MenuPage() {
+  const { name, address, city, info } = useBrand();
   const initialMenu = Route.useLoaderData();
   const { data: menuData } = useQuery({ ...menuRowsQuery, initialData: initialMenu });
   const MENU = useMemo(() => publicMenu(BASE_MENU, menuData?.rows ?? [], menuData?.stock), [menuData]);
@@ -58,11 +63,11 @@ function MenuPage() {
       <main className="carta-page pattern">
         <header className="carta-hero">
           <div className="hw-wrap">
-            <h1 className="hw-h2">Menú Happy Wok</h1>
+            <h1 className="hw-h2">Menú {name}</h1>
             <ul className="carta-facts">
-              <li><Clock3 size={15} /> {HOURS}</li>
-              <li><MapPin size={15} /> {SEDE.address}, {SEDE.name}</li>
-              <li><a href={waLink(SEDE.whatsapp)} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} /> {SEDE.phoneLabel}</a></li>
+              <li><Clock3 size={15} /> {info.hours}</li>
+              <li><MapPin size={15} /> {address}, {city}</li>
+              <li><a href={info.wa()} target="_blank" rel="noopener noreferrer"><MessageCircle size={15} /> {info.phone}</a></li>
             </ul>
           </div>
         </header>

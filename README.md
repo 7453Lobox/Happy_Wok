@@ -19,6 +19,12 @@ Suscripción y Pagos funcionan igual que en Cuadrados. **`database/import.sql` c
 ### Fotos
 Solo hay 4 fotos reales (bowl con queso, ejecutivo con crocante, bowl con carne y fachada). Los platos sin foto usan ilustraciones de la marca por categoría. Sube las fotos reales desde **Editar menú → Editar → Subir foto**.
 
+## Novedades v5.3 · Super Admin con menú lateral y Marca
+- Super Admin con menú lateral por grupos (Restaurante, Comercial, Sistema); en celular y tableta se abre como cajón. Cambiar de sección no pierde lo que se estaba editando.
+- Nueva sección **Marca**: nombre, eslogan, frase, especialidad, logo, colores, dirección, mapa, WhatsApp de pedidos, redes, días y horas. Se aplica a la web, títulos para Google, icono de la pestaña, panel, QR, tickets y mensajes de WhatsApp.
+- Se guarda en `site_settings` (`brand`, `brand_logo`); no hay tablas nuevas. Sin nada guardado se ve igual que antes.
+- Siguen en el código: textos y fotos de la landing, el dominio y el prefijo `HW` de los pedidos.
+
 ## Novedades v5.2 · Planes y precios definidos
 - Módulos al mes: Caja $43.300, Pantalla de cocina $36.700, Mesero $32.900 y Domicilios $27.100 (separados suman $140.000). Paquete Restaurante Completo: **$89.900**. Pro con el paquete: $159.900/mes.
 - Los módulos se ofrecen solo en Pro y Multi-Sedes.

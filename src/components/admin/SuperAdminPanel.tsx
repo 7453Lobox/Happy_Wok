@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { AlertTriangle, Database, FlaskConical, ShieldAlert, Trash2 } from "lucide-react";
+import { AlertTriangle, BadgeDollarSign, Blocks, ChevronDown, Database, FlaskConical, LayoutTemplate, ReceiptText, ShieldAlert, Store, Trash2, Users, X, type LucideIcon } from "lucide-react";
 import { CLEAR_ALL_PHRASE, demoAdmin } from "@/lib/demo.functions";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { PlanModePanel } from "@/components/admin/PlanModePanel";
@@ -10,9 +10,45 @@ import { ModulesPanel } from "@/components/admin/pos/ModulesPanel";
 import { RoleLimitsPanel } from "@/components/admin/RoleLimitsPanel";
 import { EInvoiceSetup } from "@/components/admin/pos/EInvoiceSetup";
 import { PricingPanel } from "@/components/admin/PricingPanel";
+import { BrandPanel } from "@/components/admin/BrandPanel";
+import { useBrand } from "@/lib/brand-context";
 
-/** SuperAdmin only: sample data for the Dashboard and the full reset of orders. */
+type SectionId = "marca" | "plan" | "precios" | "modulos" | "factura" | "cuentas" | "datos" | "peligro";
+type Section = { id: SectionId; label: string; icon: LucideIcon; help: string };
+/** Side menu. New sections go here and in the `content` map below. */
+const GROUPS: { title: string; items: Section[] }[] = [
+  { title: "Restaurante", items: [
+    { id: "marca", label: "Marca", icon: Store, help: "Nombre, logo, colores, contacto y horario." },
+    { id: "plan", label: "Plan y sitio", icon: LayoutTemplate, help: "Plan contratado y qué muestra la web." },
+    { id: "modulos", label: "Módulos", icon: Blocks, help: "Lo que este restaurante tiene contratado." },
+    { id: "cuentas", label: "Cuentas por rol", icon: Users, help: "Cuántas personas pueden entrar al panel." },
+    { id: "factura", label: "Facturación electrónica", icon: ReceiptText, help: "Proveedor, resolución e impuestos." },
+  ] },
+  { title: "Comercial", items: [
+    { id: "precios", label: "Planes y precios", icon: BadgeDollarSign, help: "Lo que se ofrece y lo que se cobra." },
+  ] },
+  { title: "Sistema", items: [
+    { id: "datos", label: "Datos de prueba", icon: FlaskConical, help: "Pedidos de ejemplo para mostrar el Dashboard." },
+    { id: "peligro", label: "Borrar pedidos", icon: ShieldAlert, help: "Acciones que no se pueden deshacer." },
+  ] },
+];
+const SECTIONS = GROUPS.flatMap((g) => g.items);
+const KEY = "hw-sa-section";
+
+/** SuperAdmin only: side menu with every setting of the restaurant. */
 export function SuperAdminPanel() {
+  const { name, logoSrc } = useBrand();
+  const [at, setAt] = useState<SectionId>(() => { try { const v = sessionStorage.getItem(KEY); return SECTIONS.find((x) => x.id === v)?.id ?? "marca"; } catch { return "marca"; } });
+  const [menu, setMenu] = useState(false);
+  const section = SECTIONS.find((x) => x.id === at)!;
+  const go = (id: SectionId) => { setAt(id); setMenu(false); try { sessionStorage.setItem(KEY, id); } catch { /* ignore */ } window.scrollTo({ top: 0, behavior: "instant" }); };
+  useEffect(() => {
+    if (!menu) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
+    window.addEventListener("keydown", esc);
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", esc); document.body.style.overflow = ""; };
+  }, [menu]);
   const qc = useQueryClient();
   const call = useServerFn(demoAdmin);
   const status = useQuery({ queryKey: ["demo-status"], queryFn: () => call({ data: { action: "status" } }) });
@@ -35,24 +71,16 @@ export function SuperAdminPanel() {
   const busy = seed.isPending || clearDemo.isPending || clearAll.isPending;
   const s = status.data;
 
-  return (
-    <section className="adm-sa space-y-5 rounded-b-2xl rounded-tr-2xl border bg-card p-4 sm:p-6">
-      <div>
-        <h2 className="text-2xl text-[var(--amber)]">Super Admin</h2>
-        <p className="text-sm text-muted-foreground">Herramientas visibles solo para la cuenta SuperAdmin. Ningún otro rol puede ver esta pestaña ni usar estas acciones.</p>
-      </div>
-
-      <PlanModePanel />
-      <PricingPanel />
-      <ModulesPanel />
-      <EInvoiceSetup />
-      <RoleLimitsPanel />
-
+  const stats = (
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="sa-stat"><Database size={20} /><div><b>{s ? s.real : "…"}</b><span>pedidos reales</span></div></div>
         <div className="sa-stat"><FlaskConical size={20} /><div><b>{s ? s.demo : "…"}</b><span>pedidos de prueba</span></div></div>
       </div>
-
+  );
+  const content: Record<SectionId, ReactNode> = {
+    marca: <BrandPanel />, plan: <PlanModePanel />, precios: <PricingPanel />, modulos: <ModulesPanel />, factura: <EInvoiceSetup />, cuentas: <RoleLimitsPanel />,
+    datos: <>
+      {stats}
       <article className="sa-card">
         <h3><FlaskConical size={19} /> Datos de prueba del Dashboard</h3>
         <p>Crea pedidos de ejemplo de los últimos 60 días para mostrar cómo se ven las estadísticas: ventas por día, horas pico, más vendidos, Ejecutivos y la matriz de ingeniería de menú. Usan la carta actual, quedan marcados como prueba y no modifican la carta, los precios ni los costos.</p>
@@ -62,7 +90,9 @@ export function SuperAdminPanel() {
           <button className="btn-ghost sm" disabled={busy || !s?.demo} onClick={() => setAsk("clearDemo")}><Trash2 size={16} /> {clearDemo.isPending ? "Borrando…" : "Restaurar a cero (solo prueba)"}</button>
         </div>
       </article>
-
+    </>,
+    peligro: <>
+      {stats}
       <article className="sa-card danger">
         <h3><ShieldAlert size={19} /> Borrar todos los pedidos (reales y de prueba)</h3>
         <div className="sa-warn"><AlertTriangle size={20} className="shrink-0" /><p><b>Esta acción no se puede deshacer.</b> Borra de forma permanente todas las ventas registradas del restaurante, incluidas las reales, y el Dashboard queda en cero. Úsala solo antes de entregar el sistema o si el cliente lo pide por escrito. Haz antes una copia de seguridad de la base de datos.</p></div>
@@ -77,6 +107,31 @@ export function SuperAdminPanel() {
           <Trash2 size={16} /> {clearAll.isPending ? "Borrando…" : "Borrar todos los pedidos"}
         </button>
       </article>
+    </>,
+  };
+
+  return (
+    <section className="adm-sa rounded-b-2xl rounded-tr-2xl border bg-card">
+      <button type="button" className="sa-open" onClick={() => setMenu(true)} aria-expanded={menu} aria-controls="sa-side">
+        <section.icon size={18} /><span>{section.label}</span><ChevronDown size={18} />
+      </button>
+      {menu && <div className="sa-veil" onClick={() => setMenu(false)} aria-hidden />}
+      <nav id="sa-side" className={`sa-side ${menu ? "open" : ""}`} aria-label="Secciones de Super Admin">
+        <div className="sa-side-head">
+          <img src={logoSrc} alt="" /><div><b>{name}</b><span>Super Admin</span></div>
+          <button type="button" className="sa-close" onClick={() => setMenu(false)} aria-label="Cerrar menú"><X size={18} /></button>
+        </div>
+        {GROUPS.map((g) => (
+          <div key={g.title} className="sa-group"><p>{g.title}</p>
+            {g.items.map((i) => <button key={i.id} type="button" className={`${at === i.id ? "on" : ""} ${i.id === "peligro" ? "risk" : ""}`} aria-current={at === i.id ? "page" : undefined} onClick={() => go(i.id)}><i.icon size={17} />{i.label}</button>)}
+          </div>
+        ))}
+      </nav>
+      <div className="sa-main">
+        <header><h2 className="text-2xl text-[var(--amber)]">{section.label}</h2><p className="text-sm text-muted-foreground">{section.help}</p></header>
+        {/* Every section stays mounted, so unsaved edits survive moving around the menu. */}
+        {SECTIONS.map((x) => <div key={x.id} className="grid min-w-0 gap-5" hidden={x.id !== at}>{content[x.id]}</div>)}
+      </div>
 
       <ConfirmDialog open={ask === "seed"} title="¿Cargar datos de prueba?" text="Se crearán pedidos de ejemplo de los últimos 60 días. Si ya existen datos de prueba, se reemplazan. Los pedidos reales no se tocan." confirmLabel="Cargar"
         onCancel={() => setAsk(null)} onConfirm={() => { setAsk(null); seed.mutate(); }} />

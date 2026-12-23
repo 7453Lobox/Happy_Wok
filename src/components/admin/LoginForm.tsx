@@ -3,12 +3,13 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 import { Eye, EyeOff } from "lucide-react";
-import logo from "@/assets/logo.png";
+import { useBrand } from "@/lib/brand-context";
 import { appClient } from "@/lib/app-client";
 
 const email = z.string().trim().email("Correo no válido").max(255);
 
 export function LoginForm() {
+  const { name, logoSrc } = useBrand();
   const [mode, setMode] = useState<"in" | "forgot">("in");
   const [mail, setMail] = useState("");
   const [password, setPassword] = useState("");
@@ -41,7 +42,7 @@ export function LoginForm() {
   return (
     <main className="min-h-screen flex items-center justify-center px-4 py-10">
       <form onSubmit={submit} className="w-full max-w-sm rounded-2xl border bg-card p-7 shadow-2xl space-y-4">
-        <img src={logo} alt="Happy Wok" className="mx-auto h-28 w-28 object-contain" />
+        <img src={logoSrc} alt={name} className="mx-auto h-28 w-28 object-contain" />
         <h1 className="text-center text-2xl text-primary">Panel de administración</h1>
         <p className="text-center text-sm text-muted-foreground">{mode === "in" ? "Inicia sesión con la cuenta que te dio el administrador." : "Escribe tu correo y te enviaremos un enlace para recuperar tu contraseña."}</p>
         <input className="adm-field" type="email" placeholder="Correo" autoComplete="email" value={mail} onChange={(e) => setMail(e.target.value)} aria-label="Correo" />

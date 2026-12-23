@@ -4,7 +4,8 @@
  * without it, the browser's print window opens as a fallback.
  */
 import { toEscPos, toHtml, type CodePage, type Raster, type Ticket } from "./tickets";
-import logoSrc from "@/assets/logo.png";
+import builtInLogo from "@/assets/logo.png";
+import { brandLogoUrl, currentBrand } from "./brand";
 
 export type PrinterTarget = { type: "system"; name: string } | { type: "network"; host: string; port: number };
 export type PrinterRole = "receipt" | "kitchen" | "dispatch";
@@ -81,12 +82,13 @@ async function sendRaw(c: PrinterConfig, target: PrinterTarget, bytes: Uint8Arra
   }
 }
 
-const logoUrl = () => new URL(logoSrc, window.location.href).href;
-const rasters = new Map<number, Promise<Raster | null>>();
+const logoUrl = () => new URL(brandLogoUrl(currentBrand(), builtInLogo), window.location.href).href;
+const rasters = new Map<string, Promise<Raster | null>>();
 /** Logo as a 1-bit raster for the thermal printer: 280 dots wide on 80 mm paper, 200 on 58 mm. */
 export function logoRaster(width: number): Promise<Raster | null> {
   const dots = width >= 48 ? 280 : 200;
-  let r = rasters.get(dots);
+  const src = logoUrl(), key = `${dots}|${src}`;
+  let r = rasters.get(key);
   if (!r) {
     r = new Promise<Raster | null>((resolve) => {
       const img = new Image();
@@ -109,9 +111,9 @@ export function logoRaster(width: number): Promise<Raster | null> {
         resolve({ bytesPerRow, height: h, data });
       };
       img.onerror = () => resolve(null);
-      img.src = logoUrl();
+      img.src = src;
     });
-    rasters.set(dots, r);
+    rasters.set(key, r);
   }
   return r;
 }

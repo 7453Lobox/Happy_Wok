@@ -7,14 +7,15 @@ import { appClient } from "@/lib/app-client";
 import { LoginForm } from "@/components/admin/LoginForm";
 import { confirmPayment, getPaymentForReview } from "@/lib/billing.functions";
 import { fmt } from "@/data/menu";
+import { brandFrom } from "@/lib/brand";
 
 export const Route = createFileRoute("/admin_/confirmar")({
   ssr: false,
   validateSearch: z.object({ ref: z.string().optional() }),
-  head: () => ({ meta: [
-    { title: "Confirmar pago · Happy Wok" },
+  head: ({ matches }) => ({ meta: [
+    { title: `Confirmar pago · ${brandFrom(matches).name}` },
     { name: "description", content: "Confirmación de pagos de la suscripción." },
-    { property: "og:title", content: "Confirmar pago · Happy Wok" },
+    { property: "og:title", content: `Confirmar pago · ${brandFrom(matches).name}` },
     { property: "og:description", content: "Confirmación de pagos de la suscripción." },
     { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "robots", content: "noindex" },
   ] }),

@@ -53,7 +53,7 @@ export function EInvoiceSetup() {
     <article className="sa-card">
       <h3><FileCheck2 size={19} /> Facturación electrónica</h3>
       <p>
-        Happy Wok envía cada comprobante al proveedor tecnológico, que numera, firma y lo reporta a la DIAN. Si el proveedor no responde, la venta sigue y la factura queda pendiente para reintentar.
+        El sistema envía cada comprobante al proveedor tecnológico, que numera, firma y lo reporta a la DIAN. Si el proveedor no responde, la venta sigue y la factura queda pendiente para reintentar.
         {!on && <b> El módulo está inactivo: actívalo en «Módulos contratados» cuando esté configurado.</b>}
       </p>
 

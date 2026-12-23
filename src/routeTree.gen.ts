@@ -15,6 +15,7 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CartaRouteImport } from './routes/carta'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AdminConfirmarRouteImport } from './routes/admin_.confirmar'
+import { Route as ApiBrandLogoRouteImport } from './routes/api/brand-logo'
 import { Route as ApiPublicWompiWebhookRouteImport } from './routes/api/public/wompi-webhook'
 
 const IndexRoute = IndexRouteImport.update({
@@ -47,6 +48,11 @@ const AdminConfirmarRoute = AdminConfirmarRouteImport.update({
   path: '/admin/confirmar',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiBrandLogoRoute = ApiBrandLogoRouteImport.update({
+  id: '/api/brand-logo',
+  path: '/api/brand-logo',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicWompiWebhookRoute = ApiPublicWompiWebhookRouteImport.update({
   id: '/api/public/wompi-webhook',
   path: '/api/public/wompi-webhook',
@@ -60,6 +66,7 @@ export interface FileRoutesByFullPath {
   '/carta': typeof CartaRoute
   '/reset-password': typeof ResetPasswordRoute
   '/admin/confirmar': typeof AdminConfirmarRoute
+  '/api/brand-logo': typeof ApiBrandLogoRoute
   '/api/public/wompi-webhook': typeof ApiPublicWompiWebhookRoute
 }
 export interface FileRoutesByTo {
@@ -69,6 +76,7 @@ export interface FileRoutesByTo {
   '/carta': typeof CartaRoute
   '/reset-password': typeof ResetPasswordRoute
   '/admin/confirmar': typeof AdminConfirmarRoute
+  '/api/brand-logo': typeof ApiBrandLogoRoute
   '/api/public/wompi-webhook': typeof ApiPublicWompiWebhookRoute
 }
 export interface FileRoutesById {
@@ -79,6 +87,7 @@ export interface FileRoutesById {
   '/carta': typeof CartaRoute
   '/reset-password': typeof ResetPasswordRoute
   '/admin_/confirmar': typeof AdminConfirmarRoute
+  '/api/brand-logo': typeof ApiBrandLogoRoute
   '/api/public/wompi-webhook': typeof ApiPublicWompiWebhookRoute
 }
 export interface FileRouteTypes {
@@ -90,6 +99,7 @@ export interface FileRouteTypes {
     | '/carta'
     | '/reset-password'
     | '/admin/confirmar'
+    | '/api/brand-logo'
     | '/api/public/wompi-webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -99,6 +109,7 @@ export interface FileRouteTypes {
     | '/carta'
     | '/reset-password'
     | '/admin/confirmar'
+    | '/api/brand-logo'
     | '/api/public/wompi-webhook'
   id:
     | '__root__'
@@ -108,6 +119,7 @@ export interface FileRouteTypes {
     | '/carta'
     | '/reset-password'
     | '/admin_/confirmar'
+    | '/api/brand-logo'
     | '/api/public/wompi-webhook'
   fileRoutesById: FileRoutesById
 }
@@ -118,6 +130,7 @@ export interface RootRouteChildren {
   CartaRoute: typeof CartaRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   AdminConfirmarRoute: typeof AdminConfirmarRoute
+  ApiBrandLogoRoute: typeof ApiBrandLogoRoute
   ApiPublicWompiWebhookRoute: typeof ApiPublicWompiWebhookRoute
 }
 
@@ -165,6 +178,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminConfirmarRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/brand-logo': {
+      id: '/api/brand-logo'
+      path: '/api/brand-logo'
+      fullPath: '/api/brand-logo'
+      preLoaderRoute: typeof ApiBrandLogoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/wompi-webhook': {
       id: '/api/public/wompi-webhook'
       path: '/api/public/wompi-webhook'
@@ -182,6 +202,7 @@ const rootRouteChildren: RootRouteChildren = {
   CartaRoute: CartaRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   AdminConfirmarRoute: AdminConfirmarRoute,
+  ApiBrandLogoRoute: ApiBrandLogoRoute,
   ApiPublicWompiWebhookRoute: ApiPublicWompiWebhookRoute,
 }
 export const routeTree = rootRouteImport

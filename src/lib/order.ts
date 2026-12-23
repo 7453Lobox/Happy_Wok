@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { fmt, type Size } from "@/data/menu";
+import { DEFAULT_BRAND, type Brand } from "./brand";
 
-/** Kept for compatibility with stored orders; Happy Wok has no paid add-ons. */
+/** Kept for compatibility with stored orders; this menu has no paid add-ons. */
 export type CartAddon = { id: string; name: string; price: number };
 export type CartLine = {
   key: string;
@@ -72,12 +73,13 @@ export type Checkout = z.infer<typeof checkoutSchema>;
 
 const SEP = "===========================";
 
-export type OrderExtras = { code?: string; tip?: number; tipPercent?: number | null };
+export type OrderExtras = { code?: string; tip?: number; tipPercent?: number | null; brand?: Pick<Brand, "name" | "slogan"> };
 
 export function buildMessage(lines: CartLine[], c: Checkout, sedeLabel: string, now: Date = new Date(), extras: OrderExtras = {}) {
   const hora = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const brand = extras.brand ?? DEFAULT_BRAND;
   const out: string[] = [];
-  out.push("¡Hola Happy Wok! 🥘", `Soy *${clean(c.name)}*`, "Quiero hacer este pedido:", "");
+  out.push(`¡Hola ${clean(brand.name)}! 🥘`, `Soy *${clean(c.name)}*`, "Quiero hacer este pedido:", "");
   if (extras.code) out.push(`*Pedido #${extras.code}*`, "");
   out.push("*PEDIDO DETALLADO", SEP, "");
   for (const l of lines) {
@@ -102,6 +104,6 @@ export function buildMessage(lines: CartLine[], c: Checkout, sedeLabel: string, 
   out.push(`Hora: ${hora}`);
   out.push(`Forma de pago: ${c.payment.toUpperCase()}${c.payment === "Efectivo" && c.cashWith ? ` (paga con ${clean(c.cashWith)})` : ""}`);
   if (c.notes) out.push(`Notas: ${clean(c.notes)}`);
-  out.push("", "¡Gracias por elegir a", "*Happy Wok*! Sabemos lo que te hará feliz 😉");
+  out.push("", "¡Gracias por elegir a", `*${clean(brand.name)}*! ${clean(brand.slogan)} 😉`);
   return out.join("\n");
 }

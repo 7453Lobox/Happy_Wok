@@ -41,6 +41,10 @@
 - Conector probado con impresoras de red simuladas: 7 tickets correctos (2 comandas en la impresora de cocina; comprobantes, despacho, liquidación y cierre en la de caja), con corte y apertura de cajón. Rechaza sitios no autorizados.
 - Pendiente de probar en el sitio real: el `.exe` en un Windows con la impresora térmica del cliente.
 
+## v5.3 · Menú lateral y Marca · Comprobado
+- 116 pruebas automáticas. TypeScript y compilación sin errores.
+- Navegador (Edge): las 8 secciones del menú; cambiar toda la marca y verla en web, carta, panel y títulos; tema oscuro; guardar sin sesión es rechazado; restaurar valores de fábrica. Sin desborde a 1280, 390 y 360 px.
+
 ## v5.2 · Precios y descripciones de los planes · Comprobado
 - 109 pruebas automáticas. TypeScript y compilación sin errores.
 - Navegador (Edge): Suscripción, Módulos y Pagos con los precios nuevos, sin desborde a 1280, 390 y 360 px. En Digital Esencial los módulos salen bloqueados y el servidor también los rechaza.

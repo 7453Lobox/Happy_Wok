@@ -2,7 +2,7 @@ export const QR_BASE_HOST = "happywok.xatrix.co";
 const QR_SITE_URL = `https://${QR_BASE_HOST}/`;
 /** Table QR codes open the menu page directly. */
 export const QR_DEFAULT_URL = `${QR_SITE_URL}carta`;
-export const QR_FOREIGN_MSG = "Solo se pueden generar códigos QR de la página de Happy Wok";
+export const QR_FOREIGN_MSG = "Solo se pueden generar códigos QR de la página del restaurante";
 
 /** Accepts a full URL or a path; only the restaurant's own site (or the current host) is allowed. */
 export function resolveQrUrl(input: string, currentHost?: string): { ok: true; url: string } | { ok: false; error: string } {

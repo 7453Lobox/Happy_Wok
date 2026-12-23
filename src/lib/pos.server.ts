@@ -5,6 +5,8 @@ import { getCookie, getRequest, setResponseHeader } from '@tanstack/react-start/
 import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import { database, rows } from './db.server';
+import { readBrand } from './brand.server';
+import { phoneLabel } from './brand';
 import { canDeliver, canEditMenu, canUseCaja, canUseKitchen, canVoid, canWait, type TeamRole } from './team-rules';
 import {
   DEFAULT_MODULES, DEFAULT_POS, MODULE_INFO, WAIT_MINUTES, orderCode, parseCode, paymentError, summarizeSession, validTip,
@@ -72,7 +74,13 @@ async function writeJson(conn: Conn, key: string, value: object) {
   await run(conn, 'INSERT INTO site_settings(`key`,value) VALUES (?,?) ON DUPLICATE KEY UPDATE value=VALUES(value)', [key, JSON.stringify(value)]);
 }
 export const getModules = (conn: Conn = database()) => readJson<Modules>(conn, 'modules', DEFAULT_MODULES);
-export const getPos = (conn: Conn = database()) => readJson<PosSettings>(conn, 'pos', DEFAULT_POS);
+export async function getPos(conn: Conn = database()): Promise<PosSettings> {
+  const saved = await readJson<Partial<PosSettings>>(conn, 'pos', {});
+  if (saved.headerLines && saved.footer) return { ...DEFAULT_POS, ...saved };
+  // Until the restaurant edits its ticket texts, they come from the brand (address, phone and slogan).
+  const b = await readBrand(conn);
+  return { ...DEFAULT_POS, headerLines: [`${b.address}, ${b.city}`.slice(0, 48), `Tel. ${phoneLabel(b.whatsapp)}`], footer: `¡Gracias! ${b.slogan}`, ...saved };
+}
 export async function setModules(m: Modules) {
   const db = database();
   // «Planes y precios»: a module marked "Próximamente", or not offered in the current plan, cannot be turned on.

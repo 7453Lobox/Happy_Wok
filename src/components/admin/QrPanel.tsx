@@ -2,13 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { toast } from "sonner";
 import { Download, ExternalLink, FileArchive, Printer, Upload, RotateCcw } from "lucide-react";
-import defaultLogo from "@/assets/logo.png";
+import { useBrand } from "@/lib/brand-context";
 import { resolveQrUrl, QR_DEFAULT_URL } from "@/lib/qr-url";
 import { loadQrLogo, saveQrLogo } from "@/lib/qr-logo";
 import { buildPdf, buildTablesZip, renderCard, saveBlob, tableSheets } from "@/lib/qr-print";
 
 const QR_COLOR = "#000000";
-const NAME = "Happy Wok";
 const MAX_TABLES = 200;
 const PRINT_KEY = "hw-qr-print";
 type PrintPrefs = { withTable: boolean; scope: "all" | "one"; tables: number; table: number; nfc: boolean };
@@ -36,6 +35,7 @@ async function compressLogo(file: File): Promise<string> {
 }
 
 export function QrPanel() {
+  const { name, logoSrc: defaultLogo } = useBrand();
   const [url, setUrl] = useState(QR_DEFAULT_URL);
   const [draft, setDraft] = useState(QR_DEFAULT_URL);
   const [error, setError] = useState("");
@@ -60,7 +60,7 @@ export function QrPanel() {
   }, [url]);
   const host = new URL(url).host + (new URL(url).pathname + new URL(url).hash).replace(/^\/$/, "");
   const logoSrc = logo.startsWith("data:") ? logo : typeof window === "undefined" ? logo : new URL(logo, window.location.origin).toString();
-  const base = { url, host, logo: logoSrc, name: NAME, nfc: prefs.nfc, color: QR_COLOR };
+  const base = { url, host, logo: logoSrc, name, nfc: prefs.nfc, color: QR_COLOR };
   const previewTable = prefs.withTable ? (prefs.scope === "one" ? prefs.table : 1) : null;
   const sheets = prefs.withTable && prefs.scope === "all" ? tableSheets(1, prefs.tables).length : 1;
 
@@ -71,7 +71,7 @@ export function QrPanel() {
       renderCard({ ...base, table: previewTable }).then((c) => { if (alive) setPreview(c.toDataURL("image/png")); }).catch(() => {});
     }, 150);
     return () => { alive = false; clearTimeout(t); };
-  }, [url, logoSrc, prefs.nfc, previewTable]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [url, logoSrc, name, prefs.nfc, previewTable]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const apply = () => {
     const r = resolveQrUrl(draft, window.location.host);

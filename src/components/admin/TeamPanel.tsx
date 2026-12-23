@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { KeyRound, Pencil, ShieldCheck, Trash2, UserPlus } from "lucide-react";
 import { createMember, deleteMember, listTeam, setMemberName, setMemberPassword, setMemberRole } from "@/lib/team.functions";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { useBrand } from "@/lib/brand-context";
 import { LIMITED_ROLES, PASSWORD_HINT, ROLE_LABEL, canManage, limitSlot, type TeamRole } from "@/lib/team-rules";
 import { PasswordField } from "./PasswordField";
 
@@ -20,6 +21,7 @@ const DESC: Record<TeamRole, string> = {
 };
 
 export function TeamPanel({ me }: { me: TeamRole }) {
+  const { name: brandName } = useBrand();
   const qc = useQueryClient();
   const list = useServerFn(listTeam), create = useServerFn(createMember), setPw = useServerFn(setMemberPassword), setRole = useServerFn(setMemberRole), del = useServerFn(deleteMember), setName = useServerFn(setMemberName);
   const q = useQuery({ queryKey: ["team"], queryFn: () => list() });
@@ -123,7 +125,7 @@ export function TeamPanel({ me }: { me: TeamRole }) {
           </>}
         </form>
       )}
-      <ConfirmDialog open={!!toDelete} title="¿Eliminar este acceso?" text={toDelete ? `La cuenta de ${toDelete.email} ya no podrá entrar al panel de Happy Wok.` : ""}
+      <ConfirmDialog open={!!toDelete} title="¿Eliminar este acceso?" text={toDelete ? `La cuenta de ${toDelete.email} ya no podrá entrar al panel de ${brandName}.` : ""}
         onCancel={() => setToDelete(null)} onConfirm={() => { if (toDelete) delM.mutate(toDelete.id); setToDelete(null); }} />
     </section>
   );

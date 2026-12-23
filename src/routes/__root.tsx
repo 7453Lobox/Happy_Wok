@@ -13,6 +13,8 @@ import { useEffect, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { appClient } from "@/lib/app-client";
 import appCss from "../styles.css?url";
+import { brandInfo, brandLogoUrl, DEFAULT_BRAND } from "@/lib/brand";
+import { BrandProvider, brandQuery } from "@/lib/brand-context";
 
 
 function NotFoundComponent() {
@@ -76,23 +78,27 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  head: () => ({
+  loader: async ({ context }) => ({ brand: await context.queryClient.ensureQueryData(brandQuery).catch(() => DEFAULT_BRAND) }),
+  head: ({ loaderData }) => {
+    const b = loaderData?.brand ?? DEFAULT_BRAND, info = brandInfo(b);
+    return {
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Happy Wok · Arroces y Wok" },
-      { name: "description", content: "Happy Wok: arroces al wok y asados en Barranquilla." },
-      { name: "author", content: "Happy Wok" },
-      { name: "theme-color", content: "#D91A1A" },
+      { title: [b.name, info.tagShort].filter(Boolean).join(" · ") },
+      { name: "description", content: `${b.name}: ${b.specialty ? `${b.specialty.charAt(0).toLowerCase()}${b.specialty.slice(1)} en ` : ""}${b.city}.` },
+      { name: "author", content: b.name },
+      { name: "theme-color", content: b.primary },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },
-      { rel: "icon", type: "image/png", href: "/favicon.png" },
+      { rel: "icon", href: brandLogoUrl(b, "/favicon.png") },
       { rel: "stylesheet", href: "/fonts/fonts.css" },
     ],
-  }),
+    };
+  },
   shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
@@ -115,6 +121,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const { brand } = Route.useLoaderData();
   const router = useRouter();
   // iPhone/iPad: Safari zooms in when a field gets focus and stays zoomed (the page looks pushed to the right).
   // maximum-scale=1 stops only that automatic zoom on iOS; pinch-to-zoom still works there. Android is left as is.
@@ -135,7 +142,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <BrandProvider initial={brand}><Outlet /></BrandProvider>
       <Toaster />
     </QueryClientProvider>
   );

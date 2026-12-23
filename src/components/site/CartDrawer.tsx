@@ -4,10 +4,11 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ArrowLeft, Minus, Plus, ShoppingBag, Sparkles, Trash2, X } from "lucide-react";
 import { uid } from "@/lib/uid";
-import { MENU as BASE_MENU, SEDES, fmt, type MenuItem } from "@/data/menu";
+import { MENU as BASE_MENU, fmt, type MenuItem } from "@/data/menu";
 import { publicMenu } from "@/lib/menu-merge";
 import { tipFor } from "@/lib/pos";
 import { menuRowsQuery } from "@/lib/menu-query";
+import { useBrand } from "@/lib/brand-context";
 import { useCart } from "@/lib/cart";
 import { buildMessage, checkoutSchema, lineName, lineTotal, type Checkout } from "@/lib/order";
 import { playCartToggleSound, playClickSound, playOrderSuccessSound } from "@/lib/sfx";
@@ -22,6 +23,7 @@ const SUGGEST_CATS = /^(bebidas|postres?)$/;
 const SUGGEST_DELAY = 3000;
 
 export function CartDrawer() {
+  const brand = useBrand();
   const { lines, total, count, setQty, remove, open, setOpen, add, clear } = useCart();
   // Same menu the visitor sees (admin photos, hidden and sold-out dishes), used for thumbnails and suggestions.
   const { data: menuData } = useQuery(menuRowsQuery);
@@ -111,15 +113,14 @@ export function CartDrawer() {
       return;
     }
     const c: Checkout = r.data;
-    const sede = SEDES[0];
-    if (!sede || lines.length === 0) return;
+    if (lines.length === 0) return;
     setSending(true);
     try {
       token.current ||= uid();
       const saved = await saveOrder({ data: { clientToken: token.current, checkout: c, lines, ...(tipAmount > 0 ? { tip: { percent: tipPercent, amount: tipAmount } } : {}) } });
       if (!saved.ok) { toast.error(saved.error); return; }
       // The order code goes in the message so the till can confirm it arrived by WhatsApp.
-      const msg = buildMessage(lines, c, `${sede.name} - ${sede.region}`, new Date(), { code: saved.code, tip: saved.tip ?? tipAmount, tipPercent });
+      const msg = buildMessage(lines, c, `${brand.city} - ${brand.region}`, new Date(), { brand, code: saved.code, tip: saved.tip ?? tipAmount, tipPercent });
       try { localStorage.setItem("hw-client", JSON.stringify({ name: c.name, phone: c.phone, address: c.address })); } catch { /* ignore */ }
       playOrderSuccessSound();
       // Order sent: empty the cart and leave the landing page behind, so coming back from WhatsApp starts fresh.
@@ -127,7 +128,7 @@ export function CartDrawer() {
       try { localStorage.setItem("hw-cart-v1", "[]"); sessionStorage.setItem("hw-sent", "1"); } catch { /* ignore */ }
       window.history.replaceState(null, "", "/");
       // Same-tab handoff avoids popup blocking.
-      window.location.assign(`https://api.whatsapp.com/send?phone=${sede.whatsapp}&text=${encodeURIComponent(msg)}`);
+      window.location.assign(brand.info.wa(msg));
     } catch {
       toast.error("No pudimos registrar el pedido. Revisa tu conexión e inténtalo de nuevo.");
     } finally { setSending(false); }
@@ -187,7 +188,7 @@ export function CartDrawer() {
             )}
             {tipsOn && (
               <div className="tipbox">
-                <p className="tip-title">Propina voluntaria <small>para el equipo de Happy Wok</small></p>
+                <p className="tip-title">Propina voluntaria <small>para el equipo de {brand.name}</small></p>
                 <div className="tip-opts" role="group" aria-label="Propina voluntaria">
                   <button type="button" className={tipChoice === "none" ? "on" : ""} aria-pressed={tipChoice === "none"} onClick={() => setTipChoice("none")}>No, gracias</button>
                   {tipOptions.map((pct) => (

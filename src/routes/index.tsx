@@ -6,15 +6,16 @@ import { menuRowsQuery } from "@/lib/menu-query";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ArrowRight, Clock3, Flame, Instagram, MapPin, MessageCircle, Plus } from "lucide-react";
-import logo from "@/assets/logo.png";
 import fotoQueso from "@/assets/photos/queso.webp";
 import fotoCombo from "@/assets/photos/combo.webp";
 import fotoBowl from "@/assets/photos/lomito.webp";
 import fotoFachada from "@/assets/photos/fachada.webp";
 import {
-  HOURS, LINKS, MENU as BASE_MENU, PROTEIN_OPTIONS, RICE_OPTIONS, SEDES, SIDE_OPTIONS, SIZES, SLOGAN,
-  fmt, priceFor, sideLabel, waLink, type Category, type MenuItem, type Size,
+  MENU as BASE_MENU, PROTEIN_OPTIONS, RICE_OPTIONS, SIDE_OPTIONS, SIZES,
+  fmt, priceFor, sideLabel, type Category, type MenuItem, type Size,
 } from "@/data/menu";
+import { brandFrom, brandInfo, brandLogoUrl, sloganLines, type Brand } from "@/lib/brand";
+import { useBrand } from "@/lib/brand-context";
 import { CartProvider, useCart } from "@/lib/cart";
 import { Reveal } from "@/components/site/Reveal";
 import { ItemSheet } from "@/components/site/ItemSheet";
@@ -26,43 +27,49 @@ import { useScrollFx } from "@/lib/scroll-fx";
 
 
 const SITE = "https://happywok.xatrix.co/";
-const SEDE = SEDES[0];
 
-const JSONLD = {
-  "@context": "https://schema.org",
-  "@type": "Restaurant",
-  name: "Happy Wok",
-  slogan: SLOGAN,
-  servesCuisine: ["Arroces al wok", "Asados", "Chop suey", "Comida china-costeña"],
-  priceRange: "$$",
-  telephone: "+57 320 305 6948",
-  url: SITE,
-  hasMenu: SITE,
-  image: `${SITE}favicon.png`,
-  sameAs: [LINKS.instagram],
-  openingHoursSpecification: [{ "@type": "OpeningHoursSpecification", dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], opens: "10:00", closes: "20:00" }],
-  address: { "@type": "PostalAddress", streetAddress: "Carrera 27 # 46-20", addressLocality: "Barranquilla", addressRegion: "Atlántico", addressCountry: "CO" },
+const DAY_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const jsonLd = (b: Brand) => {
+  const info = brandInfo(b);
+  return {
+    "@context": "https://schema.org",
+    "@type": "Restaurant",
+    name: b.name,
+    slogan: b.slogan,
+    servesCuisine: ["Arroces al wok", "Asados", "Chop suey", "Comida china-costeña"],
+    priceRange: "$$",
+    telephone: info.phone.startsWith("+") ? info.phone : `+57 ${info.phone}`,
+    url: SITE,
+    hasMenu: SITE,
+    image: `${SITE}${brandLogoUrl(b, "/favicon.png").slice(1)}`,
+    sameAs: [info.instagram, info.facebook, info.tiktok].filter(Boolean),
+    openingHoursSpecification: [{ "@type": "OpeningHoursSpecification", dayOfWeek: b.days.map((d) => DAY_EN[d]), opens: b.open, closes: b.close }],
+    address: { "@type": "PostalAddress", streetAddress: b.address, addressLocality: b.city, addressRegion: b.region, addressCountry: "CO" },
+  };
 };
 
 export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: "Happy Wok · Arroces al wok y asados en Barranquilla" },
-      { name: "description", content: "Arroces al wok en tamaño Medio o Grande, ejecutivos, chop suey, asados y sopas. Carrera 27 # 46-20, Barranquilla. Pide por WhatsApp al 320 305 6948." },
-      { property: "og:title", content: `Happy Wok · "${SLOGAN}"` },
-      { property: "og:description", content: "Mira la carta de Happy Wok y haz tu pedido por WhatsApp." },
-      { property: "og:type", content: "website" },
-      { property: "og:url", content: SITE },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-    links: [{ rel: "canonical", href: SITE }],
-    scripts: [{ type: "application/ld+json", children: JSON.stringify(JSONLD) }],
-  }),
   loader: async ({ context }) => {
     const d = await context.queryClient.ensureQueryData(menuRowsQuery).catch(() => ({ rows: [], stock: {}, siteMode: "full" as const, pos: { tips: false, tipOptions: [5, 10] } }));
     // "Solo menú": the home page is the menu itself.
     if (d.siteMode === "menu") throw redirect({ to: "/carta" });
     return d;
+  },
+  head: ({ matches }) => {
+    const b = brandFrom(matches), info = brandInfo(b);
+    return {
+    meta: [
+      { title: info.title },
+      { name: "description", content: `Arroces al wok en tamaño Medio o Grande, ejecutivos, chop suey, asados y sopas. ${b.address}, ${b.city}. Pide por WhatsApp al ${info.phone}.` },
+      { property: "og:title", content: `${b.name} · "${b.slogan}"` },
+      { property: "og:description", content: `Mira la carta de ${b.name} y haz tu pedido por WhatsApp.` },
+      { property: "og:type", content: "website" },
+      { property: "og:url", content: SITE },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+    links: [{ rel: "canonical", href: SITE }],
+    scripts: [{ type: "application/ld+json", children: JSON.stringify(jsonLd(b)).replace(/</g, "\\u003c") }],
+    };
   },
   component: Page,
 });
@@ -129,6 +136,8 @@ function Smile() {
 }
 
 function Hero({ ordering }: { ordering: boolean }) {
+  const { name, slogan, address, city, logoSrc, info } = useBrand();
+  const lines = sloganLines(slogan);
   return (
     <header className="hw-hero pattern" id="top" data-parallax>
       <span className="ing ing-cheese a" data-speed="0.55" aria-hidden />
@@ -140,22 +149,21 @@ function Hero({ ordering }: { ordering: boolean }) {
       <span className="ing ing-rice b" data-speed="0.6" aria-hidden />
       <div className="hw-wrap hw-hero-grid">
         <div className="hw-hero-copy">
-          <a className="pill-loc" href={SEDE.map} target="_blank" rel="noopener noreferrer"><MapPin size={13} /> Cra. 27 # 46-20 · Barranquilla</a>
+          <a className="pill-loc" href={info.map} target="_blank" rel="noopener noreferrer"><MapPin size={13} /> {address.replace(/^Carrera\b/, "Cra.")} · {city}</a>
           <h1 className="hw-h1">
-            <span className="ln"><span>Sabemos lo</span></span>
-            <span className="ln"><span>que te hará</span></span>
-            <span className="ln ln-smile"><span className="red">feliz.<Smile /></span></span>
+            {lines.slice(0, -1).map((l) => <span key={l} className="ln"><span>{l}</span></span>)}
+            <span className="ln ln-smile"><span className="red">{lines.at(-1)}<Smile /></span></span>
           </h1>
           <p className="hw-lead">Especialistas en <b>arroces al wok</b> y <b>asados</b>. Porciones generosas, fuego alto y el sabor costeño de siempre, en el local o a domicilio.</p>
           <div className="hw-ctas">
             {ordering
               ? <Link to="/carta" className="btn-fire">Ver la carta <ArrowRight size={17} /></Link>
-              : <a href={waLink(SEDE.whatsapp)} target="_blank" rel="noopener noreferrer" className="btn-fire">Pedir por WhatsApp <ArrowRight size={17} /></a>}
-            <a href={waLink(SEDE.whatsapp)} target="_blank" rel="noopener noreferrer" className="btn-ghost"><MessageCircle size={17} /> {SEDE.phoneLabel}</a>
+              : <a href={info.wa()} target="_blank" rel="noopener noreferrer" className="btn-fire">Pedir por WhatsApp <ArrowRight size={17} /></a>}
+            <a href={info.wa()} target="_blank" rel="noopener noreferrer" className="btn-ghost"><MessageCircle size={17} /> {info.phone}</a>
           </div>
           <dl className="hw-stats">
             <div><dt>13</dt><dd>arroces al wok</dd></div>
-            <div><dt>10 a. m. – 8 p. m.</dt><dd>todos los días</dd></div>
+            <div><dt>{info.hoursShort}</dt><dd>{info.days.toLowerCase()}</dd></div>
             <div><dt>Medio · Grande</dt><dd>para ti o para compartir</dd></div>
           </dl>
         </div>
@@ -163,11 +171,11 @@ function Hero({ ordering }: { ordering: boolean }) {
           <div className="hw-plate">
             <svg className="hw-plate-text" viewBox="0 0 652 652" aria-hidden>
               <defs><path id="hw-circle" d="M326,326 m-300,0 a300,300 0 1,1 600,0 a300,300 0 1,1 -600,0" /></defs>
-              <text><textPath href="#hw-circle">ARROCES AL WOK ✦ ASADOS ✦ CHOP SUEY ✦ DOMICILIOS ✦ SABEMOS LO QUE TE HARÁ FELIZ ✦ </textPath></text>
+              <text><textPath href="#hw-circle">{`ARROCES AL WOK ✦ ASADOS ✦ CHOP SUEY ✦ DOMICILIOS ✦ ${slogan.toUpperCase()} ✦ `}</textPath></text>
             </svg>
             <div className="ring r1" /><div className="ring r2" />
-            <div className="hw-plate-photo"><img src={fotoQueso} alt="Arroz al wok con cubos de queso frito de Happy Wok" /></div>
-            <img className="hw-plate-logo" src={logo} alt="" aria-hidden width={150} height={150} />
+            <div className="hw-plate-photo"><img src={fotoQueso} alt={`Arroz al wok con cubos de queso frito de ${name}`} /></div>
+            <img className="hw-plate-logo" src={logoSrc} alt="" aria-hidden width={150} height={150} />
             <div className="hw-badge"><small>Ejecutivos</small><b>$22.000</b><small>con gaseosa</small></div>
           </div>
         </div>
@@ -177,7 +185,8 @@ function Hero({ ordering }: { ordering: boolean }) {
 }
 
 function Marquee() {
-  const words = ["Arroces al wok", "Asados", "Chop Suey", "Ejecutivos $22.000", `Domicilios ${SEDE.phoneLabel}`];
+  const { info } = useBrand();
+  const words = ["Arroces al wok", "Asados", "Chop Suey", "Ejecutivos $22.000", `Domicilios ${info.phone}`];
   return (
     // The clip keeps the tilted strip from making the page wider than the phone screen.
     <div className="hw-marq-clip" aria-hidden>
@@ -200,11 +209,12 @@ const STEPS = [
 ];
 
 function Steps() {
+  const { name } = useBrand();
   return (
     <section className="hw-steps" data-steps data-count={STEPS.length} data-step="0" aria-labelledby="steps-title">
       <div className="hw-wrap hw-steps-grid">
         <div>
-          <Reveal><span className="eyebrow">Así nace un Happy Wok</span></Reveal>
+          <Reveal><span className="eyebrow">Así nace un {name}</span></Reveal>
           <Reveal delay={80}><h2 className="hw-h2" id="steps-title">Fuego alto,<br />sabor de casa.</h2></Reveal>
           <ol className="hw-step-list">
             {STEPS.map((s, i) => (
@@ -357,6 +367,7 @@ function Ejecutivos({ cat, onOpen, ordering }: { cat: Category; onOpen: (c: Cate
 
 function ComboCard({ item, withSide = false, tone, ordering, children }: { item: MenuItem; withSide?: boolean; tone: "red" | "white"; ordering: boolean; children?: React.ReactNode }) {
   const { add } = useCart();
+  const { name, info } = useBrand();
   const [rice, setRice] = useState("");
   const [side, setSide] = useState("");
   const [protein, setProtein] = useState<string>(PROTEIN_OPTIONS[0]);
@@ -397,7 +408,7 @@ function ComboCard({ item, withSide = false, tone, ordering, children }: { item:
         <div className="exec-sum"><b>{summary || (withSide ? "Elige arroz y acompañante" : "Elige tu arroz")}</b><span>con papas y gaseosa</span></div>
         {ordering
           ? <button className="exec-add" onClick={submit} disabled={item.soldOut}>{item.soldOut ? "Agotado hoy" : `Agregar · ${fmt(item.price)}`}</button>
-          : <a className="exec-add" href={`https://api.whatsapp.com/send?phone=${SEDE.whatsapp}&text=${encodeURIComponent(`¡Hola Happy Wok! 🥘 Quiero pedir un ${item.name}${summary ? `: ${summary}` : ""}.`)}`} target="_blank" rel="noopener noreferrer">Pedir por WhatsApp</a>}
+          : <a className="exec-add" href={info.wa(`¡Hola ${name}! 🥘 Quiero pedir un ${item.name}${summary ? `: ${summary}` : ""}.`)} target="_blank" rel="noopener noreferrer">Pedir por WhatsApp</a>}
       </div>
     </div>
   );
@@ -405,25 +416,26 @@ function ComboCard({ item, withSide = false, tone, ordering, children }: { item:
 
 /* ---------------- VISIT ---------------- */
 function Visit() {
+  const { name, address, city, region, instagram, info } = useBrand();
   return (
     <section className="hw-sec hw-visit" id="visitanos" aria-labelledby="visit-title">
       <div className="hw-wrap">
         <Reveal><span className="eyebrow">Visítanos</span></Reveal>
-        <Reveal delay={80}><h2 className="hw-h2" id="visit-title">Te esperamos en Barranquilla.</h2></Reveal>
+        <Reveal delay={80}><h2 className="hw-h2" id="visit-title">Te esperamos en {city}.</h2></Reveal>
         <div className="hw-visit-grid">
           <Reveal kind="photo" className="hw-facade">
-            <img data-drift src={fotoFachada} alt="Fachada de Happy Wok en la Carrera 27 # 46-20, Barranquilla" loading="lazy" />
+            <img data-drift src={fotoFachada} alt={`Fachada de ${name} en ${address}, ${city}`} loading="lazy" />
           </Reveal>
           <Reveal kind="card" delay={120} className="hw-info">
             <ul>
-              <li><i><MapPin size={20} /></i><div><small>Dirección</small><p>{SEDE.address}, {SEDE.name}, {SEDE.region}</p></div></li>
-              <li><i><Clock3 size={20} /></i><div><small>Horario</small><p>{HOURS}</p></div></li>
-              <li><i><MessageCircle size={20} /></i><div><small>Domicilios · WhatsApp</small><p>{SEDE.phoneLabel}</p></div></li>
-              <li><i><Instagram size={20} /></i><div><small>Instagram</small><p>@happywokcol</p></div></li>
+              <li><i><MapPin size={20} /></i><div><small>Dirección</small><p>{[address, city, region].filter(Boolean).join(", ")}</p></div></li>
+              <li><i><Clock3 size={20} /></i><div><small>Horario</small><p>{info.hours}</p></div></li>
+              <li><i><MessageCircle size={20} /></i><div><small>Domicilios · WhatsApp</small><p>{info.phone}</p></div></li>
+              {instagram && <li><i><Instagram size={20} /></i><div><small>Instagram</small><p>@{instagram}</p></div></li>}
             </ul>
             <div className="hw-info-actions">
-              <a className="btn-fire" href={SEDE.map} target="_blank" rel="noopener noreferrer"><MapPin size={17} /> Cómo llegar</a>
-              <a className="btn-wa" href={waLink(SEDE.whatsapp)} target="_blank" rel="noopener noreferrer"><Flame size={17} /> Pedir por WhatsApp</a>
+              <a className="btn-fire" href={info.map} target="_blank" rel="noopener noreferrer"><MapPin size={17} /> Cómo llegar</a>
+              <a className="btn-wa" href={info.wa()} target="_blank" rel="noopener noreferrer"><Flame size={17} /> Pedir por WhatsApp</a>
             </div>
           </Reveal>
         </div>

@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, Armchair, Bike, ChefHat, CheckCircle2, CookingPot, Settings2, Wallet, ExternalLink, LayoutDashboard, LayoutGrid, List, LogOut, Menu as MenuIcon, Moon, Pencil, Plus, Search, Sun, Trash2, UtensilsCrossed, X } from "lucide-react";
-import logo from "@/assets/logo.png";
+import { brandFrom } from "@/lib/brand";
+import { useBrand } from "@/lib/brand-context";
 import { appClient, adminMenu, saveMenu, deleteMenu, setStock } from "@/lib/app-client";
 import { useServerFn } from "@tanstack/react-start";
 import { getMyRole } from "@/lib/team.functions";
@@ -27,12 +28,12 @@ import { allItems, toRow, type AdminItem, type MenuRow, type Stock } from "@/lib
 
 export const Route = createFileRoute("/admin")({
   ssr: false,
-  head: () => ({
+  head: ({ matches }) => ({
     meta: [
-      { title: "Panel de administración · Happy Wok" },
-      { name: "description", content: "Edita la carta de Happy Wok: platos, precios, visibilidad y agotados." },
-      { property: "og:title", content: "Panel de administración · Happy Wok" },
-      { property: "og:description", content: "Gestión de la carta de Happy Wok." },
+      { title: `Panel de administración · ${brandFrom(matches).name}` },
+      { name: "description", content: `Edita la carta de ${brandFrom(matches).name}: platos, precios, visibilidad y agotados.` },
+      { property: "og:title", content: `Panel de administración · ${brandFrom(matches).name}` },
+      { property: "og:description", content: `Gestión de la carta de ${brandFrom(matches).name}.` },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
@@ -123,6 +124,7 @@ function Admin() {
     onError: (e) => toast.error(e instanceof Error ? e.message : "No se pudo eliminar"),
   });
 
+  const { name, logoSrc, info } = useBrand();
   const logout = async () => { await qc.cancelQueries(); qc.clear(); await appClient.auth.signOut(); nav({ to: "/admin", replace: true }); };
   const [toRemove, setToRemove] = useState<AdminItem | null>(null);
   const remove = (i: AdminItem) => setToRemove(i);
@@ -191,7 +193,7 @@ function Admin() {
     <div className={`adm min-h-screen ${mode === "clasico" ? "adm-clasico" : ""}`}>
       <header ref={headRef} className="sticky top-0 z-30 border-b bg-[var(--glass)] backdrop-blur-md">
         <div className="adm-head mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3">
-          <Link to="/" title="Ver la carta"><img src={logo} alt="Happy Wok" className="h-14 w-14 object-contain" /></Link>
+          <Link to="/" title="Ver la carta"><img src={logoSrc} alt={name} className="h-14 w-14 object-contain" /></Link>
           <div className="mr-auto">
             <h1 className="text-lg text-[var(--amber)]">
               Panel de administración
@@ -203,7 +205,7 @@ function Admin() {
             <button className={mode === "clasico" ? "on" : ""} onClick={() => setMode("clasico")} title="Vista clásica (lista)" aria-label="Vista clásica (lista)"><List size={15} /></button>
           </div>
           <div className="theme-seg" role="group" aria-label="Tema">
-            <button className={theme === "happy" ? "on" : ""} onClick={() => setTheme("happy")} title="Tema Happy Wok" aria-label="Tema Happy Wok"><CookingPot size={15} /></button>
+            <button className={theme === "happy" ? "on" : ""} onClick={() => setTheme("happy")} title={`Tema ${name}`} aria-label={`Tema ${name}`}><CookingPot size={15} /></button>
             <button className={theme === "dark" ? "on" : ""} onClick={() => setTheme("dark")} title="Tema oscuro" aria-label="Tema oscuro"><Moon size={15} /></button>
             <button className={theme === "light" ? "on" : ""} onClick={() => setTheme("light")} title="Tema claro" aria-label="Tema claro"><Sun size={15} /></button>
           </div>
@@ -316,7 +318,7 @@ function Admin() {
       </main>
 
       <footer className="px-4 pb-8 pt-4 text-center text-sm text-muted-foreground">
-        <p>© 2026 Happy Wok · Arroces y Wok - Todos los derechos reservados.</p>
+        <p>© 2026 {[name, info.tagShort].filter(Boolean).join(" · ")} - Todos los derechos reservados.</p>
         <p>Sitio desarrollado por <a className="foot-link" href="https://www.xatrix.co/" target="_blank" rel="noopener noreferrer">Xatrix.co</a></p>
       </footer>
 

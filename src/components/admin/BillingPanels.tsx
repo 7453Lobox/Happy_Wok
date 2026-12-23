@@ -8,6 +8,7 @@ import { fmt, MENU } from "@/data/menu";
 import { annualPrice, daysLeft, DEFAULT_PRICING, listName, listPrice, modulesMonthly, monthlyAmount, needsReminder, normalizeMode, packApplies, periodAmount, periodDiscount, planById, planFeatures, planLabel, SITE_MODE_LABEL, type PeriodKind } from "@/lib/billing";
 import { MODULE_INFO } from "@/lib/pos";
 import { getBilling, startPayment, confirmPayment } from "@/lib/billing.functions";
+import { useBrand } from "@/lib/brand-context";
 import nequiLogo from "@/assets/pay-nequi.png";
 import bancoLogo from "@/assets/pay-bancolombia.png";
 import daviLogo from "@/assets/pay-daviplata.png";
@@ -43,6 +44,7 @@ function Bar({ label, used, max }: { label: string; used: number; max: number })
 }
 
 export function SubscriptionPanel({ onRenew }: { onRenew?: () => void }) {
+  const { name: brandName } = useBrand();
   const q = useBilling();
   const sub = q.data?.sub;
   if (q.isLoading) return <section className={box}>Cargando…</section>;
@@ -54,7 +56,7 @@ export function SubscriptionPanel({ onRenew }: { onRenew?: () => void }) {
   const mods = q.data?.modules, pack = packApplies(mods, pr);
   const mode = normalizeMode(sub.plan, sub.site_mode), bonus = !!sub.landing_bonus && mode === "full";
   const features = planFeatures(sub.plan, mode, pr);
-  const ask = (name: string) => window.open(`https://api.whatsapp.com/send?phone=573022525442&text=${encodeURIComponent(`Hola, quiero cambiar el plan de Happy Wok a ${name}.`)}`, "_blank");
+  const ask = (name: string) => window.open(`https://api.whatsapp.com/send?phone=573022525442&text=${encodeURIComponent(`Hola, quiero cambiar el plan de ${brandName} a ${name}.`)}`, "_blank");
   const options = pr.plans.filter((p) => !p.soon);
   const ar = pr.plans.find((p) => p.soon);
   return (
@@ -124,7 +126,7 @@ export function SubscriptionPanel({ onRenew }: { onRenew?: () => void }) {
   );
 }
 
-async function invoicePdf(p: any, planName: string) {
+async function invoicePdf(p: any, planName: string, client: string) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF();
   doc.setFontSize(20); doc.text("Comprobante de suscripción", 20, 25);
@@ -132,7 +134,7 @@ async function invoicePdf(p: any, planName: string) {
   const rows: [string, string][] = [
     ["Comprobante N°", String(p.invoice_no).padStart(5, "0")],
     ["Fecha", dateEs(p.paid_at ?? p.created_at)],
-    ["Cliente", "Happy Wok"],
+    ["Cliente", client],
     ["Proveedor", "Xatrix"],
     ["Plan", planName],
     ["Concepto", p.concept],
@@ -153,6 +155,7 @@ const shortNoYear = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLoc
 type SortKey = "date" | "concept" | "period" | "method" | "reference" | "amount";
 
 export function PaymentsPanel() {
+  const { name: brandName } = useBrand();
   const q = useBilling();
   const qc = useQueryClient();
   const start = useServerFn(startPayment);
@@ -295,7 +298,7 @@ export function PaymentsPanel() {
                   <td className="px-4 py-3 font-semibold">{fmt(p.amount)}</td>
                   <td className="px-4 py-3">
                     {p.status === "paid"
-                      ? <button className="inline-flex items-center gap-2 rounded-md border border-[color-mix(in_oklab,var(--foreground)_25%,transparent)] px-3 py-1.5 text-sm transition hover:border-primary" onClick={() => invoicePdf(p, label)}><FileText size={16} strokeWidth={1.5} />Descargar PDF</button>
+                      ? <button className="inline-flex items-center gap-2 rounded-md border border-[color-mix(in_oklab,var(--foreground)_25%,transparent)] px-3 py-1.5 text-sm transition hover:border-primary" onClick={() => invoicePdf(p, label, brandName)}><FileText size={16} strokeWidth={1.5} />Descargar PDF</button>
                       : <span className="flex flex-col gap-2 text-muted-foreground">En revisión{q.data?.developer && p.method !== "wompi" && <button disabled={confirmation.isPending} className="btn-ghost text-sm" onClick={() => confirmation.mutate(p.reference)}>Confirmar transferencia</button>}</span>}
                   </td>
                 </tr>

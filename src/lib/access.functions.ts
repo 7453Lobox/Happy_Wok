@@ -94,7 +94,9 @@ export const access = createServerFn({ method: 'POST' })
       await db.execute('DELETE FROM password_resets WHERE expires_at<UTC_TIMESTAMP()');
       await db.execute('INSERT INTO password_resets VALUES (?,?,DATE_ADD(UTC_TIMESTAMP(), INTERVAL 30 MINUTE))',[sha(token),u.id]);
       const {default:nodemailer} = await import('nodemailer');
-      try { await nodemailer.createTransport(smtpUrl).sendMail({from,to:email,subject:'Recupera tu acceso · Happy Wok',text:`Crea tu nueva contraseña: ${origin}/reset-password?token=${token}\nEl enlace vence en 30 minutos. Si no lo solicitaste, ignora este correo.`}); }
+      const {readBrand} = await import('./brand.server');
+      const brand = await readBrand(db);
+      try { await nodemailer.createTransport(smtpUrl).sendMail({from,to:email,subject:`Recupera tu acceso · ${brand.name}`,text:`Crea tu nueva contraseña: ${origin}/reset-password?token=${token}\nEl enlace vence en 30 minutos. Si no lo solicitaste, ignora este correo.`}); }
       catch { await db.execute('DELETE FROM password_resets WHERE token_hash=?',[sha(token)]); console.error('No se pudo enviar recuperación de acceso'); }
     }
     return {ok:true};

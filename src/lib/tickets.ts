@@ -6,6 +6,7 @@ import { PAY_LABEL, changeFor, KITCHEN_LABEL, type PosSettings, type SessionSumm
 import type { PosOrder, PosReceipt } from "./pos.server";
 import type { PosTab, TabReceipt } from "./mesas.server";
 import { includedTax } from "./einvoice";
+import { currentBrand } from "./brand";
 import QRCode from "qrcode";
 
 export type Line =
@@ -21,7 +22,6 @@ export type Ticket = { lines: Line[]; cut?: boolean; drawer?: boolean; logo?: bo
 export type Raster = { bytesPerRow: number; height: number; data: Uint8Array };
 export type CodePage = "pc850" | "pc858" | "ascii";
 
-const NAME = "HAPPY WOK";
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString("es-CO", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: true }) : "");
 const hour = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit", hour12: true }) : "");
 const deliveryLabel = (o: PosOrder) => (o.delivery === "mesa" ? `MESA ${o.table}` : o.delivery === "domicilio" ? "DOMICILIO" : "PARA RECOGER");
@@ -30,7 +30,7 @@ const cashWithValue = (s: string) => Number(s.replace(/\D/g, "")) || 0;
 
 function header(pos: PosSettings): Line[] {
   return [
-    { t: "text", text: NAME, align: "center", bold: true, big: true },
+    { t: "text", text: currentBrand().name.toUpperCase(), align: "center", bold: true, big: true },
     ...pos.headerLines.filter(Boolean).map((h): Line => ({ t: "text", text: h, align: "center", small: true })),
     { t: "sep" },
   ];
@@ -269,7 +269,7 @@ export function settlementTicket(courier: string, amount: number, deliveries: nu
 
 export function testTicket(label: string): Ticket {
   return { cut: true, lines: [
-    { t: "text", text: NAME, align: "center", bold: true, big: true },
+    { t: "text", text: currentBrand().name.toUpperCase(), align: "center", bold: true, big: true },
     { t: "text", text: "Prueba de impresión", align: "center", bold: true },
     { t: "text", text: label, align: "center" },
     { t: "sep" },

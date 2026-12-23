@@ -18,7 +18,7 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
 - GSAP (animaciones de scroll: Parallax, Reveal, Pinned, Expand, Horizontal), zod, bcryptjs, jspdf, qrcode.
 - Réplica adaptada de "Cuadrados Burger".
-- Comandos: `npm install --legacy-peer-deps`, `npm run test` (109 pruebas en v5.2; 108 en v5.1; 69 en v3.2), `npm run build`, `npm run account`.
+- Comandos: `npm install --legacy-peer-deps`, `npm run test` (116 pruebas en v5.3; 109 en v5.2; 108 en v5.1; 69 en v3.2), `npm run build`, `npm run account`.
 - Conector de impresoras para Windows en `connector/` (se compila con `connector/build.sh`; genera `public/downloads/Conector-Impresoras-HappyWok.zip`, que sí va en git porque el panel lo ofrece).
 
 ## Funcionalidad
@@ -39,6 +39,9 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
   - Pantallas: `EInvoiceSetup.tsx` (Super Admin), `EInvoiceQueue.tsx` (pendientes y etiqueta por comprobante), opción de datos del cliente en `ChargeDialog`.
   - Pendiente: validar contra el sandbox real de Factus (claves exactas del QR y formato de errores).
   - En código de cliente usar `uid()` de `src/lib/uid.ts`, no `crypto.randomUUID` (no existe sin https, por ejemplo al probar en la red local).
+
+- Super Admin (v5.3): menú lateral en `SuperAdminPanel.tsx` (`GROUPS` + `content`). Marca en `src/lib/brand.ts` (reglas y valores de fábrica), `brand.server.ts` (`readBrand`), `brand-context.tsx` (`useBrand()` en pantallas) y `currentBrand()` solo para tickets en el navegador. No escribir nombre, WhatsApp, dirección ni colores del restaurante en el código.
+- Dirección del producto: el Super Admin se llevará a MenuyApp (multiempresa, proyecto aparte). Happy Wok es un restaurante personalizado, no una plantilla.
 
 ## Precios vigentes (valores de fábrica en `src/lib/billing.ts`; desde v5.1 el SuperAdmin los edita en «Planes y precios», guardados en `site_settings.pricing`, historial en `pricing_log`; servidor: `readPricing` en `billing.server.ts`)
 - Digital Esencial: $1.150.000/año, menú O landing, sin mensualidad.

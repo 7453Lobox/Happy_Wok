@@ -48,7 +48,8 @@ export const startPayment = createServerFn({method:'POST'})
       url=`https://checkout.wompi.co/p/?${new URLSearchParams({'public-key':pub,currency:'COP','amount-in-cents':String(cents),reference,'signature:integrity':sig,'redirect-url':`${origin}/admin`})}`;
     }
     await db.execute("INSERT INTO payments(id,reference,concept,months,amount,method,status,created_by,notify_status) VALUES (?,?,?,?,?,?,'pending',?,'manual')",[crypto.randomUUID(),reference,concept,months,amount,data.method,actor.id]);
-    const message=`Nuevo pago por confirmar · Happy Wok\nPlan: ${concept}\nMonto: $${amount.toLocaleString('es-CO')} COP\nMétodo: ${data.method}\nReferencia: ${reference}\nConfirmar: ${origin}/admin/confirmar?ref=${encodeURIComponent(reference)}`;
+    const {readBrand}=await import('./brand.server');
+    const message=`Nuevo pago por confirmar · ${(await readBrand(db)).name}\nPlan: ${concept}\nMonto: $${amount.toLocaleString('es-CO')} COP\nMétodo: ${data.method}\nReferencia: ${reference}\nConfirmar: ${origin}/admin/confirmar?ref=${encodeURIComponent(reference)}`;
     return {ok:true as const,url,reference,amount,noticeUrl:`https://api.whatsapp.com/send?phone=573022525442&text=${encodeURIComponent(message)}`};
   });
 export const confirmPayment=createServerFn({method:'POST'}).inputValidator((d:unknown)=>referenceSchema.parse(d)).handler(async({data})=>{
