@@ -148,31 +148,32 @@ Todo se activa por restaurante en **Super Admin → Módulos contratados**. Sin 
 - **Planes nuevos:** Digital Esencial $1.150.000/año · Pro Autogestionable $1.500.000/año + $90.000/mes · Multi-Sedes $2.150.000/año + $650.000 y $90.000/mes por sede adicional. Pro y Multi incluyen la landing principal.
 - Las imágenes hiperrealistas de categorías, platos y el paso 01 se agregan cuando estén generadas (prompts en el documento compartido).
 
-## Actualizar el VPS a v5.1 (sin tocar nginx ni otros sitios)
+## Actualizar el VPS a v5.4 (sin tocar nginx ni otros sitios)
 La app sigue en el puerto 3005 con la plantilla `node-3005`. No cambies nginx ni uses `fuser`.
 Sube el ZIP a `/root/` y ejecuta los pasos por consola. Cada comprobación se detiene si algo no quedó bien: no sigas si una falla.
 
 ```bash
 # 1) Descomprimir en una carpeta temporal y comprobar que es la versión nueva
 rm -rf /root/happywok-new && mkdir -p /root/happywok-new
-unzip -q -o /root/happy-wok-hestia_v5.1.zip -d /root/happywok-new
-ls /root/happywok-new/happy-wok/src/components/admin/PricingPanel.tsx   # si no existe, el ZIP no es el correcto
+unzip -q -o /root/happy-wok-hestia_v5.4.zip -d /root/happywok-new
+ls /root/happywok-new/happy-wok/src/components/admin/ProviderPanel.tsx   # si no existe, el ZIP no es el correcto
 
 # 2) Copiar sobre la app y comprobar la copia
 cd /home/xatrix/web/happywok.xatrix.co/private/happy-wok    # siempre volver a entrar
+cp -a .env /root/happywok-env-antes-v5.4                     # copia de tu configuración
 cp -a /root/happywok-new/happy-wok/. .
-grep -c "queueInvoice" src/lib/pos.server.ts               # debe ser mayor que 0
+grep -c "readProvider" src/lib/billing.functions.ts         # debe ser mayor que 0; si no, los archivos no se copiaron
 
 # 3) Respaldo, base de datos, dependencias, pruebas y compilación
-mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v5.1.sql
+mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v5.4.sql && ls -lh /root/happywok-antes-v5.4.sql   # no debe pesar 0
 mariadb xatrix_happytrix_db < database/update.sql
 mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM user_roles LIKE 'role'"   # debe incluir 'mesero'
 mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM accounts LIKE 'display_name'; SHOW TABLES LIKE 'kitchen_alerts'; SHOW TABLES LIKE 'einvoices'; SHOW TABLES LIKE 'pricing_log'"   # deben aparecer los cuatro
-grep -q '^FE_SECRET_KEY=.\{32,\}' .env || echo "FE_SECRET_KEY=$(openssl rand -hex 32)" >> .env   # solo la crea si falta; no la cambies después
+grep -q '^FE_SECRET_KEY=.\{32,\}' .env || printf '\nFE_SECRET_KEY=%s\n' "$(openssl rand -hex 32)" >> .env   # solo la crea si falta; no la cambies después
 npm install --legacy-peer-deps
 npm run test
 npm run build
-ls -l .output/server/index.mjs   # si no existe, NO reinicies (el sitio caería)
+ls -l .output/server/index.mjs   # debe existir y tener la hora de ahora; si no, NO reinicies (el sitio caería)
 
 # 4) Permisos y reinicio
 chown -R xatrix:xatrix /home/xatrix/web/happywok.xatrix.co/private/happy-wok
