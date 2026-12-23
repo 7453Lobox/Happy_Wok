@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { AlertTriangle, BadgeDollarSign, Blocks, ChevronDown, Database, FlaskConical, LayoutTemplate, ReceiptText, ShieldAlert, Store, Trash2, Users, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, BadgeDollarSign, Blocks, ChevronDown, Database, FlaskConical, LayoutTemplate, ReceiptText, ShieldAlert, Store, Trash2, Users, WalletCards, X, type LucideIcon } from "lucide-react";
 import { CLEAR_ALL_PHRASE, demoAdmin } from "@/lib/demo.functions";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { PlanModePanel } from "@/components/admin/PlanModePanel";
@@ -11,9 +11,10 @@ import { RoleLimitsPanel } from "@/components/admin/RoleLimitsPanel";
 import { EInvoiceSetup } from "@/components/admin/pos/EInvoiceSetup";
 import { PricingPanel } from "@/components/admin/PricingPanel";
 import { BrandPanel } from "@/components/admin/BrandPanel";
+import { ProviderPanel } from "@/components/admin/ProviderPanel";
 import { useBrand } from "@/lib/brand-context";
 
-type SectionId = "marca" | "plan" | "precios" | "modulos" | "factura" | "cuentas" | "datos" | "peligro";
+type SectionId = "marca" | "plan" | "precios" | "cobros" | "modulos" | "factura" | "cuentas" | "datos" | "peligro";
 type Section = { id: SectionId; label: string; icon: LucideIcon; help: string };
 /** Side menu. New sections go here and in the `content` map below. */
 const GROUPS: { title: string; items: Section[] }[] = [
@@ -26,6 +27,7 @@ const GROUPS: { title: string; items: Section[] }[] = [
   ] },
   { title: "Comercial", items: [
     { id: "precios", label: "Planes y precios", icon: BadgeDollarSign, help: "Lo que se ofrece y lo que se cobra." },
+    { id: "cobros", label: "Cobros y contacto", icon: WalletCards, help: "Tus cuentas para recibir pagos y tu WhatsApp." },
   ] },
   { title: "Sistema", items: [
     { id: "datos", label: "Datos de prueba", icon: FlaskConical, help: "Pedidos de ejemplo para mostrar el Dashboard." },
@@ -78,7 +80,7 @@ export function SuperAdminPanel() {
       </div>
   );
   const content: Record<SectionId, ReactNode> = {
-    marca: <BrandPanel />, plan: <PlanModePanel />, precios: <PricingPanel />, modulos: <ModulesPanel />, factura: <EInvoiceSetup />, cuentas: <RoleLimitsPanel />,
+    marca: <BrandPanel />, plan: <PlanModePanel />, precios: <PricingPanel />, cobros: <ProviderPanel />, modulos: <ModulesPanel />, factura: <EInvoiceSetup />, cuentas: <RoleLimitsPanel />,
     datos: <>
       {stats}
       <article className="sa-card">

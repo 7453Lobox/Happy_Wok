@@ -89,6 +89,7 @@ export function PricingPanel() {
                 <Money label="Valor de la landing" value={pl.landingAddon} onChange={(n) => setPlan(pl.id, { landingAddon: n })} />
                 <Money label="Mensualidad" value={pl.monthly} onChange={(n) => setPlan(pl.id, { monthly: n })} />
               </div>
+              <label className="grid min-w-0 gap-1 text-xs"><span className="font-semibold">Frase corta (bajo el nombre del plan, en Suscripción)</span><input className={field} maxLength={160} value={pl.desc} onChange={(e) => setPlan(pl.id, { desc: e.target.value })} /></label>
               <label className="grid min-w-0 gap-1 text-xs"><span className="font-semibold">Nota bajo el precio</span><input className={field} maxLength={160} value={pl.note} onChange={(e) => setPlan(pl.id, { note: e.target.value })} /></label>
               <label className="grid min-w-0 gap-1 text-xs"><span className="font-semibold">Características (una por línea, en el orden en que se muestran)</span>
                 <textarea className={`${field} min-h-36`} value={features[pl.id] ?? ""} onChange={(e) => setFeatures((f) => ({ ...f, [pl.id]: e.target.value }))} />

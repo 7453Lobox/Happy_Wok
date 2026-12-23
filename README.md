@@ -19,6 +19,12 @@ Suscripción y Pagos funcionan igual que en Cuadrados. **`database/import.sql` c
 ### Fotos
 Solo hay 4 fotos reales (bowl con queso, ejecutivo con crocante, bowl con carne y fachada). Los platos sin foto usan ilustraciones de la marca por categoría. Sube las fotos reales desde **Editar menú → Editar → Subir foto**.
 
+## Novedades v5.4 · Super Admin «Cobros y contacto»
+- Nueva sección en Comercial: nombre y WhatsApp del proveedor (quien cobra la suscripción) y cuentas de Nequi, Bancolombia y Daviplata con titular. Cada método se puede ocultar en Pagos; el servidor rechaza los ocultos.
+- Se usa en Suscripción, Pagos, los avisos de pago por WhatsApp y el comprobante PDF. Pide confirmar mostrando lo que cambia.
+- Se guarda en `site_settings` (`provider`); no hay tablas nuevas. Hasta que se guarde por primera vez siguen valiendo `PAY_NEQUI`, `PAY_BANCOLOMBIA` y `PAY_DAVIPLATA`; después manda lo guardado.
+- La frase corta de cada plan (Suscripción) se edita en «Planes y precios» y queda en su historial.
+
 ## Novedades v5.3 · Super Admin con menú lateral y Marca
 - Super Admin con menú lateral por grupos (Restaurante, Comercial, Sistema); en celular y tableta se abre como cajón. Cambiar de sección no pierde lo que se estaba editando.
 - Nueva sección **Marca**: nombre, eslogan, frase, especialidad, logo, colores, dirección, mapa, WhatsApp de pedidos, redes, días y horas. Se aplica a la web, títulos para Google, icono de la pestaña, panel, QR, tickets y mensajes de WhatsApp.
@@ -248,6 +254,6 @@ Añade a tu `.env` existente WOMPI_PUBLIC_KEY, WOMPI_PRIVATE_KEY, WOMPI_INTEGRIT
 
 URL de eventos: `https://happywok.xatrix.co/api/public/wompi-webhook`. Debe aceptar POST sin inicio de sesión ni desafíos de Cloudflare, manteniendo la verificación de firma dentro de la aplicación. La confirmación revisa monto y moneda contra el pago registrado y consulta a Wompi por ID desde el servidor con la llave privada. Nunca activa por el retorno del navegador. Prueba primero con el ambiente de pruebas y revisa un pago completo antes de usar dinero real.
 
-PAY_NEQUI, PAY_BANCOLOMBIA y PAY_DAVIPLATA son textos públicos opcionales con el número/cuenta de destino de las renovaciones. Si no se configuran, la pestaña permite solicitar los datos por WhatsApp; no inventa cuentas. Un clic en «Ya pagué» solo registra una solicitud pendiente, no certifica una transferencia. El SuperAdmin debe comprobarla antes de confirmar. El módulo no bloquea el panel al vencer ni envía correos automáticos de cobro.
+Desde la v5.4 las cuentas se editan en Super Admin → Cobros y contacto. PAY_NEQUI, PAY_BANCOLOMBIA y PAY_DAVIPLATA solo valen mientras no se haya guardado nada allí: son textos públicos opcionales con el número/cuenta de destino de las renovaciones. Si no se configuran, la pestaña permite solicitar los datos por WhatsApp; no inventa cuentas. Un clic en «Ya pagué» solo registra una solicitud pendiente, no certifica una transferencia. El SuperAdmin debe comprobarla antes de confirmar. El módulo no bloquea el panel al vencer ni envía correos automáticos de cobro.
 
 Documentación Wompi: https://docs.wompi.co/docs/colombia/seguimiento-de-transacciones/ y https://docs.wompi.co/docs/colombia/eventos/.

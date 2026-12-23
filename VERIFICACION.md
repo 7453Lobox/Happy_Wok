@@ -41,6 +41,11 @@
 - Conector probado con impresoras de red simuladas: 7 tickets correctos (2 comandas en la impresora de cocina; comprobantes, despacho, liquidación y cierre en la de caja), con corte y apertura de cajón. Rechaza sitios no autorizados.
 - Pendiente de probar en el sitio real: el `.exe` en un Windows con la impresora térmica del cliente.
 
+## v5.4 · Cobros y contacto · Comprobado
+- 122 pruebas automáticas. TypeScript y compilación sin errores.
+- Navegador (Edge): guardar contacto y cuentas y verlos en Suscripción, Pagos y el aviso de WhatsApp; método oculto rechazado por el servidor; guardar sin sesión rechazado; WhatsApp inválido rechazado; frase corta de Pro; restaurar valores de fábrica. Sin desborde a 1280, 390 y 360 px.
+- Sin comprobar en navegador: el nombre del proveedor dentro del PDF descargado.
+
 ## v5.3 · Menú lateral y Marca · Comprobado
 - 116 pruebas automáticas. TypeScript y compilación sin errores.
 - Navegador (Edge): las 8 secciones del menú; cambiar toda la marca y verla en web, carta, panel y títulos; tema oscuro; guardar sin sesión es rechazado; restaurar valores de fábrica. Sin desborde a 1280, 390 y 360 px.

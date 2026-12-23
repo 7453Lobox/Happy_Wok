@@ -9,6 +9,7 @@ import { annualPrice, daysLeft, DEFAULT_PRICING, listName, listPrice, modulesMon
 import { MODULE_INFO } from "@/lib/pos";
 import { getBilling, startPayment, confirmPayment } from "@/lib/billing.functions";
 import { useBrand } from "@/lib/brand-context";
+import { ACCOUNT_KEYS, ACCOUNT_LABEL, accountText, DEFAULT_PROVIDER, providerWa, type AccountKey } from "@/lib/provider";
 import nequiLogo from "@/assets/pay-nequi.png";
 import bancoLogo from "@/assets/pay-bancolombia.png";
 import daviLogo from "@/assets/pay-daviplata.png";
@@ -28,7 +29,6 @@ function useBilling() {
   return useQuery({ queryKey: ["billing"], queryFn: () => get() });
 }
 
-const DESC: Record<string, string> = { esencial: "Tu carta o tu landing en internet, lista para recibir pedidos por WhatsApp", pro: "Administra tu carta desde el celular y suma caja, cocina, meseros y domicilios cuando los necesites", multi: "Todo lo de Pro para restaurantes con varias sedes", ar: "Platos en 3D y realidad aumentada" };
 const LIMIT: Record<string, { cuentas: number; sedes: number }> = { esencial: { cuentas: 0, sedes: 1 }, pro: { cuentas: 4, sedes: 1 }, multi: { cuentas: 4, sedes: 99 }, ar: { cuentas: 0, sedes: 1 } };
 const pc = "rounded-xl border border-[color-mix(in_oklab,var(--foreground)_14%,transparent)] bg-[color-mix(in_oklab,var(--background)_82%,transparent)]";
 const pill = "w-full rounded-full bg-primary py-3 text-base font-bold text-primary-foreground shadow-[0_8px_20px_-10px_var(--primary)] transition hover:brightness-110 disabled:opacity-50";
@@ -50,13 +50,13 @@ export function SubscriptionPanel({ onRenew }: { onRenew?: () => void }) {
   if (q.isLoading) return <section className={box}>Cargando…</section>;
   if (q.isError) return <section className={box}>No se pudieron cargar los pagos. <button onClick={() => q.refetch()}>Reintentar</button></section>;
   if (!sub) return <section className={box}>No hay una suscripción registrada.</section>;
-  const pr = q.data?.pricing ?? DEFAULT_PRICING;
+  const pr = q.data?.pricing ?? DEFAULT_PRICING, provider = q.data?.provider ?? DEFAULT_PROVIDER;
   const plan = planById(sub.plan, pr), left = daysLeft(sub.paid_until), lim = LIMIT[plan.id]!;
   const maxAccounts = plan.id === "esencial" ? 0 : (q.data?.maxAccounts ?? lim.cuentas);
   const mods = q.data?.modules, pack = packApplies(mods, pr);
   const mode = normalizeMode(sub.plan, sub.site_mode), bonus = !!sub.landing_bonus && mode === "full";
   const features = planFeatures(sub.plan, mode, pr);
-  const ask = (name: string) => window.open(`https://api.whatsapp.com/send?phone=573022525442&text=${encodeURIComponent(`Hola, quiero cambiar el plan de ${brandName} a ${name}.`)}`, "_blank");
+  const ask = (name: string) => window.open(providerWa(provider, `Hola, quiero cambiar el plan de ${brandName} a ${name}.`), "_blank");
   const options = pr.plans.filter((p) => !p.soon);
   const ar = pr.plans.find((p) => p.soon);
   return (
@@ -70,7 +70,7 @@ export function SubscriptionPanel({ onRenew }: { onRenew?: () => void }) {
           <div>
             <p className="text-sm text-muted-foreground">Plan actual</p>
             <h3 className="text-2xl normal-case tracking-normal">{planLabel(sub.plan, mode, pr)}</h3>
-            <p className="text-sm">{DESC[plan.id]}</p>
+            <p className="text-sm">{plan.desc}</p>
             <p className="mt-1 text-sm">Modalidad: <b>{SITE_MODE_LABEL[mode]}</b></p>
             <div className="mt-2 flex flex-wrap gap-2">
               <span className="inline-block rounded-md bg-[oklch(0.5_0.13_150)] px-2.5 py-0.5 text-sm font-semibold text-white">{left >= 0 ? "Activo" : "Vencido"}</span>
@@ -101,7 +101,7 @@ export function SubscriptionPanel({ onRenew }: { onRenew?: () => void }) {
       </div>
       <div className={`${pc} px-5 py-4`}>
         <h3 className="text-xl normal-case tracking-normal">Cambiar de plan</h3>
-        <p className="text-sm text-muted-foreground">Elige el plan que mejor se adapte a tu restaurante. Alojado en el servidor de Xatrix.</p>
+        <p className="text-sm text-muted-foreground">Elige el plan que mejor se adapte a tu restaurante. Alojado en el servidor de {provider.name}.</p>
       </div>
       <div className="grid gap-4 md:grid-cols-3">
         {options.map((p) => {
@@ -126,7 +126,7 @@ export function SubscriptionPanel({ onRenew }: { onRenew?: () => void }) {
   );
 }
 
-async function invoicePdf(p: any, planName: string, client: string) {
+async function invoicePdf(p: any, planName: string, client: string, provider: string) {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF();
   doc.setFontSize(20); doc.text("Comprobante de suscripción", 20, 25);
@@ -135,7 +135,7 @@ async function invoicePdf(p: any, planName: string, client: string) {
     ["Comprobante N°", String(p.invoice_no).padStart(5, "0")],
     ["Fecha", dateEs(p.paid_at ?? p.created_at)],
     ["Cliente", client],
-    ["Proveedor", "Xatrix"],
+    ["Proveedor", provider],
     ["Plan", planName],
     ["Concepto", p.concept],
     ["Método", METHOD[p.method] ?? p.method],
@@ -166,7 +166,7 @@ export function PaymentsPanel() {
   const [open, setOpen] = useState<string | null>(null);
   const [sort, setSort] = useState<{ k: SortKey; asc: boolean }>({ k: "date", asc: false });
   const pay = useMutation({
-    mutationFn: (method: "wompi" | "nequi" | "bancolombia" | "daviplata") => start({ data: { kind, method, origin: window.location.origin } }),
+    mutationFn: (method: "wompi" | AccountKey) => start({ data: { kind, method, origin: window.location.origin } }),
     onSuccess: (r) => {
       if (!r.ok) { toast.error(r.error); return; }
       qc.invalidateQueries({ queryKey: ["billing"] });
@@ -179,7 +179,7 @@ export function PaymentsPanel() {
   if (q.isLoading) return <section className={box}>Cargando…</section>;
   if (q.isError) return <section className={box}>No se pudieron cargar los pagos. <button onClick={() => q.refetch()}>Reintentar</button></section>;
   if (!sub) return <section className={box}>No hay una suscripción registrada.</section>;
-  const pr = q.data?.pricing ?? DEFAULT_PRICING;
+  const pr = q.data?.pricing ?? DEFAULT_PRICING, provider = q.data?.provider ?? DEFAULT_PROVIDER;
   const plan = planById(sub.plan, pr);
   const label = planLabel(sub.plan, normalizeMode(sub.plan, sub.site_mode), pr);
   const left = daysLeft(sub.paid_until);
@@ -187,10 +187,8 @@ export function PaymentsPanel() {
   const amountFor = (k: PeriodKind) => periodAmount(k, monthly, pr);
   const val = (p: any, k: SortKey) => k === "date" ? (p.paid_at ?? p.created_at) : k === "period" ? (p.period_start ?? "") : k === "amount" ? p.amount : String(p[k] ?? "");
   const list = [...(q.data?.payments ?? [])].sort((a: any, b: any) => { const x = val(a, sort.k), y = val(b, sort.k); return (x < y ? -1 : x > y ? 1 : 0) * (sort.asc ? 1 : -1); });
-  const methods = [
-    { id: "nequi", label: "Nequi", desc: "Desde la app de Nequi", info: q.data?.accounts.nequi || "Solicita los datos por WhatsApp" },
-    { id: "bancolombia", label: "Bancolombia", desc: "Transferencia o app", info: q.data?.accounts.bancolombia || "Solicita los datos por WhatsApp" },
-    { id: "daviplata", label: "Daviplata", desc: "Desde la app de Daviplata", info: q.data?.accounts.daviplata || "Solicita los datos por WhatsApp" },
+  const methods: { id: string; label: string; desc: string; info?: string }[] = [
+    ...ACCOUNT_KEYS.filter((k) => provider.accounts[k].on).map((k) => ({ id: k, label: ACCOUNT_LABEL[k], desc: k === "bancolombia" ? "Transferencia o app" : `Desde la app de ${ACCOUNT_LABEL[k]}`, info: accountText(provider.accounts[k]) })),
     { id: "pse", label: "PSE", desc: "Débito desde tu banco" },
     { id: "card", label: "Tarjeta", desc: "Crédito o débito" },
   ];
@@ -258,10 +256,10 @@ export function PaymentsPanel() {
               </button>
             ))}
           </div>
-          {chosen && chosen.info && (
+          {chosen && chosen.info !== undefined && (
             <div className="tile flex flex-wrap items-center justify-between gap-3 p-3">
-              <a className="underline" href="https://api.whatsapp.com/send?phone=573022525442" target="_blank" rel="noopener noreferrer">Solicitar datos de pago</a><span><b>{chosen.label}</b> · {chosen.info} · Valor: <b>{fmt(amountFor(kind))}</b></span>
-              <button className="rounded-md border px-3 py-1.5 font-semibold hover:border-primary" disabled={pay.isPending} onClick={() => pay.mutate(chosen.id as "nequi")}>Ya pagué</button>
+              <a className="underline" href={providerWa(provider)} target="_blank" rel="noopener noreferrer">{chosen.info ? "Ayuda por WhatsApp" : "Solicitar datos de pago"}</a><span className="min-w-0 [overflow-wrap:anywhere]"><b>{chosen.label}</b> · {chosen.info || "Solicita los datos por WhatsApp"} · Valor: <b>{fmt(amountFor(kind))}</b></span>
+              <button className="rounded-md border px-3 py-1.5 font-semibold hover:border-primary" disabled={pay.isPending} onClick={() => pay.mutate(chosen.id as AccountKey)}>Ya pagué</button>
             </div>
           )}
           <div className="flex items-start gap-3 rounded-lg border border-[color-mix(in_oklab,var(--wa)_45%,transparent)] bg-[color-mix(in_oklab,var(--wa)_10%,transparent)] p-4">
@@ -298,7 +296,7 @@ export function PaymentsPanel() {
                   <td className="px-4 py-3 font-semibold">{fmt(p.amount)}</td>
                   <td className="px-4 py-3">
                     {p.status === "paid"
-                      ? <button className="inline-flex items-center gap-2 rounded-md border border-[color-mix(in_oklab,var(--foreground)_25%,transparent)] px-3 py-1.5 text-sm transition hover:border-primary" onClick={() => invoicePdf(p, label, brandName)}><FileText size={16} strokeWidth={1.5} />Descargar PDF</button>
+                      ? <button className="inline-flex items-center gap-2 rounded-md border border-[color-mix(in_oklab,var(--foreground)_25%,transparent)] px-3 py-1.5 text-sm transition hover:border-primary" onClick={() => invoicePdf(p, label, brandName, provider.name)}><FileText size={16} strokeWidth={1.5} />Descargar PDF</button>
                       : <span className="flex flex-col gap-2 text-muted-foreground">En revisión{q.data?.developer && p.method !== "wompi" && <button disabled={confirmation.isPending} className="btn-ghost text-sm" onClick={() => confirmation.mutate(p.reference)}>Confirmar transferencia</button>}</span>}
                   </td>
                 </tr>

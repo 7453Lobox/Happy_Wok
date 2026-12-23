@@ -4,7 +4,7 @@ export type PlanId = "esencial" | "pro" | "multi" | "ar";
  * `setup` is the yearly price WITHOUT the landing page; `landingAddon` is what the landing adds on Pro and Multi.
  * Digital Esencial includes one of the two (menu or landing), chosen per client.
  */
-export type Plan = { id: PlanId; name: string; fullName?: string; setup: number; landingAddon: number; monthly: number; note: string; features: string[]; soon?: boolean };
+export type Plan = { id: PlanId; name: string; fullName?: string; setup: number; landingAddon: number; monthly: number; /** Short phrase under the plan name in Suscripción. */ desc: string; note: string; features: string[]; soon?: boolean };
 
 /** What the public site shows: landing + menu, only the menu, or only the landing (no ordering). */
 export type SiteMode = "full" | "menu" | "landing";
@@ -12,13 +12,13 @@ export const SITE_MODE_LABEL: Record<SiteMode, string> = { full: "Menú + Landin
 export const LANDING_FEATURE = "Landing principal con animaciones de scroll";
 
 export const PLANS: Plan[] = [
-  { id: "esencial", name: "Digital Esencial", setup: 1150000, landingAddon: 0, monthly: 0, note: "Pago anual, sin mensualidad · Menú o landing, a elección",
+  { id: "esencial", name: "Digital Esencial", setup: 1150000, landingAddon: 0, monthly: 0, desc: "Tu carta o tu landing en internet, lista para recibir pedidos por WhatsApp", note: "Pago anual, sin mensualidad · Menú o landing, a elección",
     features: ["Carta web interactiva o landing principal", "Diseño con tu marca y tus colores", "Carrito con pedidos a WhatsApp (0% comisión)", "Opciones por plato y formas de pago", "Código QR listo para imprimir", "Alojado en el servidor de Xatrix por 12 meses", "Soporte y 3 actualizaciones al mes"] },
-  { id: "pro", name: "Pro Autogestionable", fullName: "Pro Autogestionable Full", setup: 1500000, landingAddon: 650000, monthly: 70000, note: "+ $70.000/mes servidor y mantenimiento · Incluye landing · Con Restaurante Completo: $159.900/mes",
+  { id: "pro", name: "Pro Autogestionable", fullName: "Pro Autogestionable Full", setup: 1500000, landingAddon: 650000, monthly: 70000, desc: "Administra tu carta desde el celular y suma caja, cocina, meseros y domicilios cuando los necesites", note: "+ $70.000/mes servidor y mantenimiento · Incluye landing · Con Restaurante Completo: $159.900/mes",
     features: ["Todo lo de Digital Esencial", "Landing principal con animaciones de scroll", "Panel para editar platos, precios y fotos desde el celular", "Disponible / Agotado al instante", "Dashboard de pedidos y ventas", "Menú Digital QR con tu logo y número de mesa", "Cuentas por rol con acceso seguro", "Módulos opcionales: Caja, Cocina, Mesero, Domicilios y Facturación electrónica"] },
-  { id: "multi", name: "Multi-Sedes & Cadenas", setup: 2150000, landingAddon: 500000, monthly: 90000, note: "+ $90.000/mes servidor y mantenimiento · Incluye landing · Sede adicional: $650.000/año + $90.000/mes",
+  { id: "multi", name: "Multi-Sedes & Cadenas", setup: 2150000, landingAddon: 500000, monthly: 90000, desc: "Todo lo de Pro para restaurantes con varias sedes", note: "+ $90.000/mes servidor y mantenimiento · Incluye landing · Sede adicional: $650.000/año + $90.000/mes",
     features: ["Todo lo de Pro Autogestionable", "Landing principal con animaciones de scroll", "Sedes ilimitadas", "WhatsApp por sede", "QR independiente por sede", "Cuentas por punto de venta", "Un solo cobro para todas tus sedes"] },
-  { id: "ar", name: "Menú 3D & Realidad Aumentada", setup: 0, landingAddon: 0, monthly: 0, note: "Próximamente", soon: true,
+  { id: "ar", name: "Menú 3D & Realidad Aumentada", setup: 0, landingAddon: 0, monthly: 0, desc: "Platos en 3D y realidad aumentada", note: "Próximamente", soon: true,
     features: ["Platos en 3D 360°", "Realidad aumentada en la mesa", "Sin descargar apps", "Add-on para Pro y Multi-Sedes"] },
 ];
 export const EXTRA_BRANCH_SETUP = 650000;
@@ -71,7 +71,7 @@ export function normalizePricing(v: unknown): Pricing {
     return {
       id: d.id, name: str(x.name, d.name, 60) || d.name, ...(fullName ? { fullName } : {}),
       setup: int(x.setup, d.setup), landingAddon: int(x.landingAddon, d.landingAddon), monthly: int(x.monthly, d.monthly),
-      note: str(x.note, d.note, 160), features, ...((x.soon ?? d.soon) ? { soon: true } : {}),
+      desc: str(x.desc, d.desc, 160), note: str(x.note, d.note, 160), features, ...((x.soon ?? d.soon) ? { soon: true } : {}),
     } satisfies Plan;
   });
   const mods = (o.modules && typeof o.modules === "object" ? o.modules : {}) as Partial<Record<ModuleKey, Partial<ModulePricing>>>;
@@ -111,6 +111,7 @@ export function pricingDiff(a: Pricing, b: Pricing): string[] {
     cmp(`${pb.name} · anual sin landing`, pa.setup, pb.setup, money);
     cmp(`${pb.name} · valor de la landing`, pa.landingAddon, pb.landingAddon, money);
     cmp(`${pb.name} · mensualidad`, pa.monthly, pb.monthly, money);
+    cmp(`${pb.name} · frase corta`, pa.desc, pb.desc);
     cmp(`${pb.name} · nota`, pa.note, pb.note);
     cmp(`${pb.name} · próximamente`, !!pa.soon, !!pb.soon, yn);
     if (JSON.stringify(pa.features) !== JSON.stringify(pb.features)) out.push(`${pb.name} · características actualizadas (${pb.features.length})`);

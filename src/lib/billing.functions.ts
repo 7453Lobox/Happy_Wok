@@ -18,7 +18,8 @@ export const getBilling = createServerFn({method:'POST'}).handler(async () => {
   const [usage] = await rows<{cuentas:number}>(db,"SELECT COUNT(*) AS cuentas FROM user_roles WHERE role<>'superadmin'");
   const {getModules}=await import('./pos.server');
   const modules=await getModules(db).catch(()=>null);
-  return {pricing,maxAccounts:Object.values(roleLimits).reduce((s,n)=>s+n,0),modules,sub:sub ? normalizeSub(sub) : null,payments:payments.map(normalizePayment),cuentas:Number(usage?.cuentas ?? 0),developer:actor.role==='superadmin',wompiReady:!!(process.env['WOMPI_PUBLIC_KEY'] && process.env['WOMPI_INTEGRITY_SECRET'] && process.env['WOMPI_EVENTS_SECRET'] && process.env['WOMPI_PRIVATE_KEY']),accounts:{nequi:process.env['PAY_NEQUI'] ?? '',bancolombia:process.env['PAY_BANCOLOMBIA'] ?? '',daviplata:process.env['PAY_DAVIPLATA'] ?? ''}};
+  const {readProvider}=await import('./provider.server');
+  return {pricing,maxAccounts:Object.values(roleLimits).reduce((s,n)=>s+n,0),modules,sub:sub ? normalizeSub(sub) : null,payments:payments.map(normalizePayment),cuentas:Number(usage?.cuentas ?? 0),developer:actor.role==='superadmin',wompiReady:!!(process.env['WOMPI_PUBLIC_KEY'] && process.env['WOMPI_INTEGRITY_SECRET'] && process.env['WOMPI_EVENTS_SECRET'] && process.env['WOMPI_PRIVATE_KEY']),provider:await readProvider(db)};
 });
 
 export const startPayment = createServerFn({method:'POST'})
@@ -36,6 +37,9 @@ export const startPayment = createServerFn({method:'POST'})
     const {getModules}=await import('./pos.server');
     const amount=periodAmount(data.kind,monthlyAmount(s.plan,0,modulesMonthly(await getModules(db),pricing),pricing),pricing);
     if(amount<=0)throw new Error('Tu plan no tiene mensualidad');
+    const {readProvider}=await import('./provider.server');
+    const provider=await readProvider(db);
+    if(data.method!=='wompi'&&!provider.accounts[data.method].on)return {ok:false as const,error:'Ese método de pago ya no está disponible. Elige otro.'};
     const origin=process.env['APP_ORIGIN']!;
     const reference=`HW-${Date.now()}-${crypto.randomUUID().slice(0,8)}`;
     const label=planLabel(s.plan,normalizeMode(s.plan,s.site_mode),pricing);
@@ -48,9 +52,10 @@ export const startPayment = createServerFn({method:'POST'})
       url=`https://checkout.wompi.co/p/?${new URLSearchParams({'public-key':pub,currency:'COP','amount-in-cents':String(cents),reference,'signature:integrity':sig,'redirect-url':`${origin}/admin`})}`;
     }
     await db.execute("INSERT INTO payments(id,reference,concept,months,amount,method,status,created_by,notify_status) VALUES (?,?,?,?,?,?,'pending',?,'manual')",[crypto.randomUUID(),reference,concept,months,amount,data.method,actor.id]);
+    const {providerWa}=await import('./provider');
     const {readBrand}=await import('./brand.server');
     const message=`Nuevo pago por confirmar · ${(await readBrand(db)).name}\nPlan: ${concept}\nMonto: $${amount.toLocaleString('es-CO')} COP\nMétodo: ${data.method}\nReferencia: ${reference}\nConfirmar: ${origin}/admin/confirmar?ref=${encodeURIComponent(reference)}`;
-    return {ok:true as const,url,reference,amount,noticeUrl:`https://api.whatsapp.com/send?phone=573022525442&text=${encodeURIComponent(message)}`};
+    return {ok:true as const,url,reference,amount,noticeUrl:providerWa(provider,message)};
   });
 export const confirmPayment=createServerFn({method:'POST'}).inputValidator((d:unknown)=>referenceSchema.parse(d)).handler(async({data})=>{
   const {requireBillingActor}=await import('./billing-auth.server');await requireBillingActor(true);
