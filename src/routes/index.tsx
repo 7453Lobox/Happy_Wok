@@ -5,7 +5,7 @@ import { publicMenu } from "@/lib/menu-merge";
 import { menuRowsQuery } from "@/lib/menu-query";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ArrowRight, Clock3, Flame, Instagram, MapPin, MessageCircle, Plus } from "lucide-react";
+import { ArrowRight, Clock3, Instagram, MapPin, MessageCircle, Plus } from "lucide-react";
 import fotoQueso from "@/assets/photos/queso.webp";
 import fotoCombo from "@/assets/photos/combo.webp";
 import fotoBowl from "@/assets/photos/lomito.webp";
@@ -25,6 +25,7 @@ import { CartDrawer } from "@/components/site/CartDrawer";
 import { playAddToCartSound, playClickSound } from "@/lib/sfx";
 import { ItemRow } from "@/components/site/Carta";
 import { FloatCart, SiteFooter, Topbar } from "@/components/site/SiteChrome";
+import { WhatsAppIcon } from "@/components/site/WhatsAppIcon";
 import { useScrollFx } from "@/lib/scroll-fx";
 
 
@@ -418,12 +419,12 @@ function Visit() {
             <ul>
               <li><i><MapPin size={20} /></i><div><small>Dirección</small><p>{[address, city, region].filter(Boolean).join(", ")}</p></div></li>
               <li><i><Clock3 size={20} /></i><div><small>Horario</small><p>{info.hours}</p></div></li>
-              <li><i><MessageCircle size={20} /></i><div><small>Domicilios · WhatsApp</small><p>{info.phone}</p></div></li>
+              <li><i><WhatsAppIcon size={20} /></i><div><small>Domicilios · WhatsApp</small><p>{info.phone}</p></div></li>
               {instagram && <li><i><Instagram size={20} /></i><div><small>Instagram</small><p>@{instagram}</p></div></li>}
             </ul>
             <div className="hw-info-actions">
               <a className="btn-fire" href={info.map} target="_blank" rel="noopener noreferrer"><MapPin size={17} /> Cómo llegar</a>
-              <a className="btn-wa" href={info.wa()} target="_blank" rel="noopener noreferrer"><Flame size={17} /> Pedir por WhatsApp</a>
+              <a className="btn-wa" href={info.wa()} target="_blank" rel="noopener noreferrer"><WhatsAppIcon size={17} /> Pedir por WhatsApp</a>
             </div>
           </Reveal>
         </div>

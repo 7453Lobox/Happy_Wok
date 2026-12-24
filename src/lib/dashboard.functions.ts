@@ -9,6 +9,8 @@ const submissionSchema = z.object({
   clientToken: z.string().uuid(),
   checkout: checkoutSchema,
   lines: z.array(lineSchema).min(1).max(50),
+  /** The customer ticked the personal data authorization (required while the legal pages are on). */
+  consent: z.literal(true).optional(),
   /** Voluntary tip chosen in the cart (only when the Caja module is on). */
   tip: z.object({ percent: z.number().int().min(1).max(30).nullable(), amount: z.number().int().nonnegative().max(10_000_000) }).optional(),
 });
@@ -28,6 +30,10 @@ export const submitOrder = createServerFn({ method: "POST" })
       if (publicState(service) !== "open") return { ok: false as const, error: "La página no está recibiendo pedidos en este momento." };
       const existing = await rows<{ id: string; code: string | null; tip: number }>(db, "SELECT id,code,tip FROM orders WHERE client_token=?", [data.clientToken]);
       if (existing.length) return { ok: true as const, duplicate: true, code: existing[0]!.code ?? "", tip: Number(existing[0]!.tip ?? 0) };
+
+      const { readLegal } = await import("@/lib/legal.server");
+      const legal = await readLegal(db);
+      if (legal.on && !data.consent) return { ok: false as const, error: "Falta autorizar el tratamiento de tus datos. Recarga la página e inténtalo de nuevo." };
 
       const checked = await validateLines(db, data.lines);
       if (!checked.ok) return { ok: false as const, error: checked.error };
@@ -52,11 +58,11 @@ export const submitOrder = createServerFn({ method: "POST" })
         await conn.beginTransaction();
         const code = await nextOrderCode(conn);
         await conn.execute(`INSERT INTO orders
-          (id,client_token,code,customer_name,customer_phone,delivery,table_number,address,payment,cash_with,notes,status,total,tip,tip_percent,tip_by,created_at,updated_at)
-          VALUES (?,?,?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))`, [
+          (id,client_token,code,customer_name,customer_phone,delivery,table_number,address,payment,cash_with,notes,status,total,tip,tip_percent,tip_by,privacy_version,created_at,updated_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))`, [
           orderId, data.clientToken, code, c.name, c.phone, c.delivery,
           c.delivery === "mesa" ? c.table : "", c.delivery === "domicilio" ? c.address : "",
-          c.payment, c.payment === "Efectivo" ? c.cashWith : "", c.notes, total, tip, tip ? tipPercent : null, tip ? "client" : "none",
+          c.payment, c.payment === "Efectivo" ? c.cashWith : "", c.notes, total, tip, tip ? tipPercent : null, tip ? "client" : "none", data.consent ? legal.since : null,
         ]);
         savedCode = code;
         await insertLines(conn, orderId, normalized, randomUUID);

@@ -1,18 +1,20 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { cleanDomain, DEFAULT_CONTENT, DOMAIN, PHOTO_SLOTS, PREFIX, TEXT_KEYS, TEXT_MAX, type SiteContent, type TextKey } from './content';
+import { DEFAULT_LEGAL, type LegalFlags } from './legal';
 import { DEFAULT_SERVICE, type PublicState } from './service';
 
-export type SiteInfo = { state: PublicState; title: string; text: string; content: SiteContent };
+export type SiteInfo = { state: PublicState; title: string; text: string; content: SiteContent; legal: LegalFlags };
 
 /** Public: whether the site is open, in maintenance or closed, and its texts and photos. */
 export const getSite = createServerFn({ method: 'GET' }).handler(async (): Promise<SiteInfo> => {
   const { markClosed, readContent, readService } = await import('./site.server');
   const { publicState } = await import('./service');
-  const [content, s] = await Promise.all([readContent(), readService().catch(() => DEFAULT_SERVICE)]);
+  const { readLegal } = await import('./legal.server');
+  const [content, s, l] = await Promise.all([readContent(), readService().catch(() => DEFAULT_SERVICE), readLegal().catch(() => DEFAULT_LEGAL)]);
   const state = publicState(s);
   if (state !== 'open') markClosed();
-  return { state, title: s.maintTitle, text: s.maintText, content };
+  return { state, title: s.maintTitle, text: s.maintText, content, legal: { on: l.on, alcohol: l.alcohol, since: l.since } };
 });
 
 const photo = z.string().max(4_000_000, 'La foto pesa demasiado').regex(/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/, 'La foto no es válida').nullable();

@@ -17,6 +17,7 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AdminConfirmarRouteImport } from './routes/admin_.confirmar'
 import { Route as ApiBrandLogoRouteImport } from './routes/api/brand-logo'
 import { Route as ApiSitePhotoRouteImport } from './routes/api/site-photo'
+import { Route as LegalDocRouteImport } from './routes/legal.$doc'
 import { Route as ApiPublicWompiWebhookRouteImport } from './routes/api/public/wompi-webhook'
 
 const IndexRoute = IndexRouteImport.update({
@@ -59,6 +60,11 @@ const ApiSitePhotoRoute = ApiSitePhotoRouteImport.update({
   path: '/api/site-photo',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LegalDocRoute = LegalDocRouteImport.update({
+  id: '/legal/$doc',
+  path: '/legal/$doc',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicWompiWebhookRoute = ApiPublicWompiWebhookRouteImport.update({
   id: '/api/public/wompi-webhook',
   path: '/api/public/wompi-webhook',
@@ -74,6 +80,7 @@ export interface FileRoutesByFullPath {
   '/admin/confirmar': typeof AdminConfirmarRoute
   '/api/brand-logo': typeof ApiBrandLogoRoute
   '/api/site-photo': typeof ApiSitePhotoRoute
+  '/legal/$doc': typeof LegalDocRoute
   '/api/public/wompi-webhook': typeof ApiPublicWompiWebhookRoute
 }
 export interface FileRoutesByTo {
@@ -85,6 +92,7 @@ export interface FileRoutesByTo {
   '/admin/confirmar': typeof AdminConfirmarRoute
   '/api/brand-logo': typeof ApiBrandLogoRoute
   '/api/site-photo': typeof ApiSitePhotoRoute
+  '/legal/$doc': typeof LegalDocRoute
   '/api/public/wompi-webhook': typeof ApiPublicWompiWebhookRoute
 }
 export interface FileRoutesById {
@@ -97,6 +105,7 @@ export interface FileRoutesById {
   '/admin_/confirmar': typeof AdminConfirmarRoute
   '/api/brand-logo': typeof ApiBrandLogoRoute
   '/api/site-photo': typeof ApiSitePhotoRoute
+  '/legal/$doc': typeof LegalDocRoute
   '/api/public/wompi-webhook': typeof ApiPublicWompiWebhookRoute
 }
 export interface FileRouteTypes {
@@ -110,6 +119,7 @@ export interface FileRouteTypes {
     | '/admin/confirmar'
     | '/api/brand-logo'
     | '/api/site-photo'
+    | '/legal/$doc'
     | '/api/public/wompi-webhook'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -121,6 +131,7 @@ export interface FileRouteTypes {
     | '/admin/confirmar'
     | '/api/brand-logo'
     | '/api/site-photo'
+    | '/legal/$doc'
     | '/api/public/wompi-webhook'
   id:
     | '__root__'
@@ -132,6 +143,7 @@ export interface FileRouteTypes {
     | '/admin_/confirmar'
     | '/api/brand-logo'
     | '/api/site-photo'
+    | '/legal/$doc'
     | '/api/public/wompi-webhook'
   fileRoutesById: FileRoutesById
 }
@@ -144,6 +156,7 @@ export interface RootRouteChildren {
   AdminConfirmarRoute: typeof AdminConfirmarRoute
   ApiBrandLogoRoute: typeof ApiBrandLogoRoute
   ApiSitePhotoRoute: typeof ApiSitePhotoRoute
+  LegalDocRoute: typeof LegalDocRoute
   ApiPublicWompiWebhookRoute: typeof ApiPublicWompiWebhookRoute
 }
 
@@ -205,6 +218,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSitePhotoRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/legal/$doc': {
+      id: '/legal/$doc'
+      path: '/legal/$doc'
+      fullPath: '/legal/$doc'
+      preLoaderRoute: typeof LegalDocRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/wompi-webhook': {
       id: '/api/public/wompi-webhook'
       path: '/api/public/wompi-webhook'
@@ -224,6 +244,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminConfirmarRoute: AdminConfirmarRoute,
   ApiBrandLogoRoute: ApiBrandLogoRoute,
   ApiSitePhotoRoute: ApiSitePhotoRoute,
+  LegalDocRoute: LegalDocRoute,
   ApiPublicWompiWebhookRoute: ApiPublicWompiWebhookRoute,
 }
 export const routeTree = rootRouteImport

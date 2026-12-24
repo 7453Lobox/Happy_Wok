@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { AlertTriangle, BadgeDollarSign, Blocks, Database, FileText, FlaskConical, LayoutTemplate, ReceiptText, ShieldAlert, ShieldCheck, Store, Trash2, Users, WalletCards, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, BadgeDollarSign, Blocks, Database, FileText, FlaskConical, LayoutTemplate, ReceiptText, Scale, ShieldAlert, ShieldCheck, Store, Trash2, Users, WalletCards, X, type LucideIcon } from "lucide-react";
 import { CLEAR_ALL_PHRASE, demoAdmin } from "@/lib/demo.functions";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { PlanModePanel } from "@/components/admin/PlanModePanel";
@@ -12,16 +12,18 @@ import { EInvoiceSetup } from "@/components/admin/pos/EInvoiceSetup";
 import { PricingPanel } from "@/components/admin/PricingPanel";
 import { BrandPanel } from "@/components/admin/BrandPanel";
 import { ContentPanel } from "@/components/admin/ContentPanel";
+import { LegalPanel } from "@/components/admin/LegalPanel";
 import { ProviderPanel } from "@/components/admin/ProviderPanel";
 import { useBrand } from "@/lib/brand-context";
 
-export type SectionId = "marca" | "contenido" | "plan" | "precios" | "cobros" | "modulos" | "factura" | "cuentas" | "datos" | "peligro";
+export type SectionId = "marca" | "contenido" | "legal" | "plan" | "precios" | "cobros" | "modulos" | "factura" | "cuentas" | "datos" | "peligro";
 type Section = { id: SectionId; label: string; icon: LucideIcon; help: string };
 /** Side menu. New sections go here and in the `content` map below. */
 const GROUPS: { title: string; items: Section[] }[] = [
   { title: "Restaurante", items: [
-    { id: "marca", label: "Marca", icon: Store, help: "Nombre, logo, colores, contacto y horario." },
+    { id: "marca", label: "Marca", icon: Store, help: "Nombre, logo, colores, datos legales, contacto y horario." },
     { id: "contenido", label: "Contenido", icon: FileText, help: "Textos y fotos de la landing, Google, dominio y prefijo de los pedidos." },
+    { id: "legal", label: "Legal", icon: Scale, help: "Páginas legales, condiciones de domicilio y aviso de cookies." },
     { id: "plan", label: "Plan y sitio", icon: LayoutTemplate, help: "Plan contratado y qué muestra la web." },
     { id: "modulos", label: "Módulos", icon: Blocks, help: "Lo que este restaurante tiene contratado." },
     { id: "cuentas", label: "Cuentas por rol", icon: Users, help: "Cuántas personas pueden entrar al panel." },
@@ -79,7 +81,7 @@ export function SuperAdminMenu({ at, folded, onFold, onGo }: { at: SectionId | n
 }
 
 /** SuperAdmin only: the section chosen in the side menu. */
-export function SuperAdminPanel({ at }: { at: SectionId }) {
+export function SuperAdminPanel({ at, onGo }: { at: SectionId; onGo: (id: SectionId) => void }) {
   const section = SECTIONS.find((x) => x.id === at)!;
   const qc = useQueryClient();
   const call = useServerFn(demoAdmin);
@@ -110,7 +112,7 @@ export function SuperAdminPanel({ at }: { at: SectionId }) {
       </div>
   );
   const content: Record<SectionId, ReactNode> = {
-    marca: <BrandPanel />, contenido: <ContentPanel />, plan: <PlanModePanel />, precios: <PricingPanel />, cobros: <ProviderPanel />, modulos: <ModulesPanel />, factura: <EInvoiceSetup />, cuentas: <RoleLimitsPanel />,
+    marca: <BrandPanel />, contenido: <ContentPanel />, legal: <LegalPanel onBrand={() => onGo("marca")} />, plan: <PlanModePanel />, precios: <PricingPanel />, cobros: <ProviderPanel />, modulos: <ModulesPanel />, factura: <EInvoiceSetup />, cuentas: <RoleLimitsPanel />,
     datos: <>
       {stats}
       <article className="sa-card">

@@ -19,6 +19,13 @@ Suscripción y Pagos funcionan igual que en Cuadrados. **`database/import.sql` c
 ### Fotos
 Solo hay 4 fotos reales (bowl con queso, ejecutivo con crocante, bowl con carne y fachada). Los platos sin foto usan ilustraciones de la marca por categoría. Sube las fotos reales desde **Editar menú → Editar → Subir foto**.
 
+## Novedades v5.6 · Legal, cookies y regreso después del pedido
+- Pie de página con Términos y condiciones, Privacidad, Envíos y entregas, Garantías y devoluciones, Tratamiento de datos y Cookies. Los textos se editan en Super Admin → Legal; los datos legales de la empresa se escriben en Super Admin → Marca → Identidad y de ahí los toman todas las páginas.
+- Aviso de cookies: aceptar, solo necesarias o configurar. Se puede cambiar desde el pie. Rechazar borra lo que se había guardado.
+- El cliente autoriza el tratamiento de sus datos antes de enviar el pedido y queda registrado (`orders.privacy_version`).
+- Después de enviar el pedido la tienda vuelve al inicio con el carrito vacío y muestra el número del pedido.
+- Datos de la portada ajustados en celular y logo de WhatsApp en el pie y en Visítanos.
+
 ## Novedades v5.5 · Contenido, Gestionar y QR de Instagram
 - **Contenido** (Super Admin): textos y fotos de la landing, título y descripción para Google, dominio y prefijo de los pedidos. Sin nada guardado se ve igual que antes. El DNS, el certificado y `APP_ORIGIN` se cambian aparte en el servidor.
 - **Gestionar** (Super Admin → Plan y sitio): período de prueba, fechas, registrar pago y activar (con efectivo y transferencia), suspender, página de mantenimiento y eliminar.
@@ -157,25 +164,26 @@ Todo se activa por restaurante en **Super Admin → Módulos contratados**. Sin 
 - **Planes nuevos:** Digital Esencial $1.150.000/año · Pro Autogestionable $1.500.000/año + $90.000/mes · Multi-Sedes $2.150.000/año + $650.000 y $90.000/mes por sede adicional. Pro y Multi incluyen la landing principal.
 - Las imágenes hiperrealistas de categorías, platos y el paso 01 se agregan cuando estén generadas (prompts en el documento compartido).
 
-## Actualizar el VPS a v5.5 (sin tocar nginx ni otros sitios)
+## Actualizar el VPS a v5.6 (sin tocar nginx ni otros sitios)
 La app sigue en el puerto 3005 con la plantilla `node-3005`. No cambies nginx ni uses `fuser`.
-Sube el ZIP a `/root/` y ejecuta los pasos por consola. Cada comprobación se detiene si algo no quedó bien: no sigas si una falla.
+Sube el ZIP desde Hestia a `/home/xatrix/web/happywok.xatrix.co/private/` y ejecuta los pasos por consola. Cada comprobación se detiene si algo no quedó bien: no sigas si una falla.
 
 ```bash
 # 1) Descomprimir en una carpeta temporal y comprobar que es la versión nueva
 rm -rf /root/happywok-new && mkdir -p /root/happywok-new
-unzip -q -o /root/happy-wok-hestia_v5.5.zip -d /root/happywok-new
-ls /root/happywok-new/happy-wok/src/components/admin/ServicePanel.tsx   # si no existe, el ZIP no es el correcto
+unzip -q -o /home/xatrix/web/happywok.xatrix.co/private/happy-wok-hestia_v5.6.zip -d /root/happywok-new
+ls /root/happywok-new/happy-wok/src/components/admin/LegalPanel.tsx   # si no existe, el ZIP no es el correcto
 
 # 2) Copiar sobre la app y comprobar la copia
 cd /home/xatrix/web/happywok.xatrix.co/private/happy-wok    # siempre volver a entrar
-cp -a .env /root/happywok-env-antes-v5.5                     # copia de tu configuración
+cp -a .env /root/happywok-env-antes-v5.6                     # copia de tu configuración
 cp -a /root/happywok-new/happy-wok/. .
-grep -c "lockFor" src/lib/pos.server.ts                     # debe ser mayor que 0; si no, los archivos no se copiaron
+grep -c "privacy_version" src/lib/dashboard.functions.ts    # debe ser mayor que 0; si no, los archivos no se copiaron
 
 # 3) Respaldo, base de datos, dependencias, pruebas y compilación
-mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v5.5.sql && ls -lh /root/happywok-antes-v5.5.sql   # no debe pesar 0
+mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v5.6.sql && ls -lh /root/happywok-antes-v5.6.sql   # no debe pesar 0
 mariadb xatrix_happytrix_db < database/update.sql
+mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM orders LIKE 'privacy_version'"    # debe aparecer
 mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM payments LIKE 'method'"    # debe incluir 'efectivo'
 mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM user_roles LIKE 'role'"   # debe incluir 'mesero'
 mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM accounts LIKE 'display_name'; SHOW TABLES LIKE 'kitchen_alerts'; SHOW TABLES LIKE 'einvoices'; SHOW TABLES LIKE 'pricing_log'"   # deben aparecer los cuatro

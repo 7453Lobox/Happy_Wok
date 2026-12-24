@@ -12,13 +12,13 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Carpeta: `/home/xatrix/web/happywok.xatrix.co/private/happy-wok`.
 - Base de datos: MariaDB 11.4, `xatrix_happytrix_db`.
 - Otros sitios en el mismo VPS: Cuadrados Burger :3000, Garden House :3001, menuyapp :3002, mjautopartes :3007.
-- Versión en producción: **v5.5** (desplegada el 23/12/2026 según el usuario, con los pasos del README). En GitHub (`main`) está la misma versión.
+- Versión en producción: **v5.5** (desplegada el 23/12/2026 según el usuario, con los pasos del README). En GitHub (`main`) está la misma versión. La **v5.6** está en GitHub y en ZIP, pendiente de desplegar en el VPS.
 
 ## Stack
 - TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
 - GSAP (animaciones de scroll: Parallax, Reveal, Pinned, Expand, Horizontal), zod, bcryptjs, jspdf, qrcode.
 - Réplica adaptada de "Cuadrados Burger".
-- Comandos: `npm install --legacy-peer-deps`, `npm run test` (137 pruebas en v5.5; 122 en v5.4; 116 en v5.3; 109 en v5.2; 108 en v5.1; 69 en v3.2), `npm run build`, `npm run account`.
+- Comandos: `npm install --legacy-peer-deps`, `npm run test` (154 pruebas en v5.6; 137 en v5.5; 122 en v5.4; 116 en v5.3; 109 en v5.2; 108 en v5.1; 69 en v3.2), `npm run build`, `npm run account`.
 - Conector de impresoras para Windows en `connector/` (se compila con `connector/build.sh`; genera `public/downloads/Conector-Impresoras-HappyWok.zip`, que sí va en git porque el panel lo ofrece).
 
 ## Funcionalidad
@@ -47,6 +47,9 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Toda función nueva del servidor para el equipo debe pasar por `requireActor` o `lockFor`, para respetar la suspensión.
 - QR de Instagram (v5.5) al final de los comprobantes (`instagramLines` en `tickets.ts`); se configura en Menú Digital QR (`brand.igQr`, `brand.igText`).
 - El menú del Super Admin va fuera de la ventana, fijo a la izquierda (cajón por debajo de 1100 px); ya no hay pestaña Super Admin.
+- Legal (v5.6): textos y reglas en `src/lib/legal.ts` (seis páginas en `/legal/$doc`), textos editados, zona, tiempo y vigencia en `site_settings.legal`; la razón social, el NIT, el correo y la dirección de notificaciones salen solo de la marca (`Brand.legalName`, `nit`, `email`, `notify`). Son los datos del restaurante, nunca los de Xatrix. Pantalla `LegalPanel.tsx` (Super Admin → Legal, se puede apagar). Una línea cuyo dato falta no se muestra. `orders.privacy_version` guarda la versión de la política que aceptó el cliente; el servidor rechaza pedidos web sin esa autorización.
+- Cookies (v5.6): `src/lib/consent.ts`. Todo lo que se guarde en el navegador del cliente debe estar en `CONSENT_CATS` (la política lo lista) y, si no es necesario, escribirse solo si `allowed(...)`. Si se agrega analítica o publicidad: categoría nueva, subir `VERSION` y corregir el texto de la política, que hoy dice que no se usan.
+- Envío del pedido (v5.6): `src/lib/wa-handoff.ts`. En PC WhatsApp abre en otra pestaña; en celular abre la app. La tienda vuelve al inicio con el carrito vacío y muestra `OrderSent`.
 - Dirección del producto: el Super Admin se llevará a MenuyApp (multiempresa, proyecto aparte). Happy Wok es un restaurante personalizado, no una plantilla.
 
 ## Precios vigentes (valores de fábrica en `src/lib/billing.ts`; desde v5.1 el SuperAdmin los edita en «Planes y precios», guardados en `site_settings.pricing`, historial en `pricing_log`; servidor: `readPricing` en `billing.server.ts`)
@@ -92,6 +95,8 @@ systemctl restart happywok.service
 ## Pendientes conocidos
 - Probar el conector de impresoras (.exe) en el PC de caja con la impresora real del cliente (modelo aún desconocido).
 - Revisar el responsive en móviles.
+- Completar en Super Admin → Marca → Identidad los datos legales de Happy Wok (razón social, NIT, correo, dirección de notificaciones) y en Legal la zona y el tiempo de entrega; revisión de los textos por un abogado.
+- Probar el envío del pedido en un iPhone y un Android físicos.
 - Probar en papel (58 y 80 mm) el QR de Instagram de la factura.
 - En producción (v5.5): escribir las cuentas en Cobros y contacto, revisar las fechas reales de la suscripción y hacer un pedido de prueba en producción.
 - Multi-Sedes: la app todavía maneja una sola sede (`SEDES[0]`) y el cobro no suma las sedes adicionales; falta desarrollarlo antes de venderlo.

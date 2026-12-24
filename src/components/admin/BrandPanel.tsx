@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Clock3, ImageUp, MapPin, MessageCircle, Palette, RotateCcw, Store } from "lucide-react";
+import { Clock3, ImageUp, MapPin, MessageCircle, Palette, RotateCcw, Scale, Store } from "lucide-react";
 import builtInLogo from "@/assets/logo.png";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { brandInfo, brandLogoUrl, brandWarnings, contrast, DAY_SHORT, DEFAULT_BRAND, handle, HEX, phoneLabel, waDigits, type Brand } from "@/lib/brand";
@@ -66,9 +66,9 @@ export function BrandPanel() {
     if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { toast.error("Usa una imagen PNG, JPG o WebP"); return; }
     try { setLogo(await readLogo(f)); } catch (e) { fail(e); }
   };
-  const text = (k: "name" | "tagline" | "specialty" | "slogan" | "address" | "city" | "region" | "mapUrl", label: string, max: number, help?: string) => (
+  const text = (k: "name" | "tagline" | "specialty" | "slogan" | "legalName" | "nit" | "email" | "notify" | "address" | "city" | "region" | "mapUrl", label: string, max: number, help?: string, placeholder?: string) => (
     <label className="sa-field"><span>{label}</span>
-      <input className="adm-field" maxLength={max} value={b[k]} onChange={(e) => set(k, e.target.value)} />{help && <small>{help}</small>}
+      <input className="adm-field" maxLength={max} placeholder={placeholder} value={b[k]} onChange={(e) => set(k, e.target.value)} />{help && <small>{help}</small>}
     </label>
   );
   const color = (k: "primary" | "accent", label: string, help: string) => (
@@ -123,6 +123,14 @@ export function BrandPanel() {
             </div>
           </div>
         </div>
+        <p className="sa-label !mb-0 flex items-center gap-2"><Scale size={14} /> Datos legales de la empresa</p>
+        <p>Son los del restaurante, como aparecen en el RUT. De aquí los toman todas las páginas legales de la web.</p>
+        <div className="sa-grid">
+          {text("legalName", "Razón social", 100, "Nombre de la empresa o del dueño.", b.name)}
+          {text("nit", "NIT o cédula", 20, undefined, "900123456-7")}
+          {text("email", "Correo de contacto", 120, "Para reclamos y solicitudes de datos.", "contacto@mirestaurante.com")}
+          {text("notify", "Dirección de notificaciones", 140, "La del RUT o la Cámara de Comercio.")}
+        </div>
       </article>
 
       <article className="sa-card">
@@ -166,7 +174,7 @@ export function BrandPanel() {
           {custom && <button className="btn-ghost sm" disabled={busy} onClick={() => setAsk(true)}><RotateCcw size={14} /> Restaurar valores de fábrica</button>}
         </div>
       </div>
-      <ConfirmDialog open={ask} title="¿Restaurar la marca de fábrica?" text={`Se borran los datos de marca guardados, incluido el logo, y vuelven los de ${DEFAULT_BRAND.name}.`} confirmLabel="Restaurar"
+      <ConfirmDialog open={ask} title="¿Restaurar la marca de fábrica?" text={`Se borran los datos de marca guardados, incluidos el logo y los datos legales de la empresa, y vuelven los de ${DEFAULT_BRAND.name}.`} confirmLabel="Restaurar"
         onConfirm={() => { setAsk(false); reset.mutate(); }} onCancel={() => setAsk(false)} />
     </>
   );

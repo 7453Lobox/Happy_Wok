@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
-import { HEX, TIME, waDigits } from './brand';
+import { EMAIL, HEX, NIT, TIME, waDigits } from './brand';
 
 /** Public: name, colors, contact and hours of the restaurant. */
 export const getBrand = createServerFn({ method: 'GET' }).handler(async () => {
@@ -12,6 +12,9 @@ const text = (max: number) => z.string().trim().max(max);
 const need = (max: number, msg: string) => z.string().trim().min(2, msg).max(max);
 const brandSchema = z.object({
   name: need(40, 'Escribe el nombre del restaurante'), tagline: text(60), specialty: text(60), slogan: need(60, 'Escribe el eslogan'),
+  legalName: text(100), notify: text(140),
+  nit: text(20).refine((v) => !v || NIT.test(v), 'El NIT o la cédula no es válido. Ejemplo: 900123456-7'),
+  email: text(120).refine((v) => !v || EMAIL.test(v), 'El correo no es válido'),
   primary: z.string().regex(HEX, 'El color principal no es válido'), accent: z.string().regex(HEX, 'El color de acento no es válido'),
   address: need(80, 'Escribe la dirección'), city: need(40, 'Escribe la ciudad'), region: text(40),
   mapUrl: text(400).refine((v) => !v || /^https:\/\/\S+$/.test(v), 'El enlace del mapa debe empezar por https://'),

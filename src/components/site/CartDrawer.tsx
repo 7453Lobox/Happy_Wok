@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ArrowLeft, Minus, Plus, ShoppingBag, Sparkles, Trash2, X } from "lucide-react";
@@ -14,6 +14,9 @@ import { useCart } from "@/lib/cart";
 import { buildMessage, checkoutSchema, lineName, lineTotal, type Checkout } from "@/lib/order";
 import { playCartToggleSound, playClickSound, playOrderSuccessSound } from "@/lib/sfx";
 import { submitOrder } from "@/lib/dashboard.functions";
+import { allowed } from "@/lib/consent";
+import { useLegalFlags } from "@/lib/site-context";
+import { appLink, handoff, SENT_EVENT, SENT_KEY, type SentOrder } from "@/lib/wa-handoff";
 import { tableFromParam } from "@/lib/qr-url";
 
 type Form = { name: string; phone: string; delivery: "mesa" | "domicilio" | "recoger"; table: string; address: string; payment: "Nequi" | "Bancolombia" | "Efectivo"; cashWith: string; notes: string };
@@ -52,14 +55,10 @@ export function CartDrawer() {
   const [f, setF] = useState<Form>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
 
-  // Back from WhatsApp: if the browser restores the old page from its cache, reload the landing instead.
-  useEffect(() => {
-    const back = (e: PageTransitionEvent) => {
-      try { if (e.persisted && sessionStorage.getItem("hw-sent")) { sessionStorage.removeItem("hw-sent"); window.location.replace("/"); } } catch { /* ignore */ }
-    };
-    addEventListener("pageshow", back);
-    return () => removeEventListener("pageshow", back);
-  }, []);
+  // Personal data: the customer authorizes it in every order; it is never ticked beforehand.
+  const legal = useLegalFlags();
+  const [agree, setAgree] = useState(false);
+  const [agreeError, setAgreeError] = useState(false);
 
   useEffect(() => {
     try { const s = localStorage.getItem("hw-client"); if (s) setF((p) => ({ ...p, ...JSON.parse(s) })); } catch { /* ignore */ }
@@ -115,6 +114,8 @@ export function CartDrawer() {
   const send = async () => {
     if (sending) return;
     const r = checkoutSchema.safeParse(f);
+    const needsConsent = legal.on && !agree;
+    setAgreeError(needsConsent);
     if (!r.success) {
       const e: Partial<Record<keyof Form, string>> = {};
       r.error.issues.forEach((i) => { e[String(i.path[0]) as keyof Form] = i.message; });
@@ -122,25 +123,34 @@ export function CartDrawer() {
       return;
     }
     const c: Checkout = r.data;
-    if (lines.length === 0) return;
+    if (lines.length === 0 || needsConsent) return;
     setSending(true);
+    // Computers: the tab has to be opened during the click, or the browser blocks it.
+    const how = handoff(navigator);
+    const tab = how === "tab" ? window.open("", "_blank") : null;
+    if (tab) { tab.document.title = "WhatsApp"; tab.document.body.textContent = "Registrando tu pedido…"; }
+    let opened = false;
     try {
       token.current ||= uid();
-      const saved = await saveOrder({ data: { clientToken: token.current, checkout: c, lines, ...(tipAmount > 0 ? { tip: { percent: tipPercent, amount: tipAmount } } : {}) } });
+      const saved = await saveOrder({ data: { clientToken: token.current, checkout: c, lines, ...(legal.on ? { consent: true } : {}), ...(tipAmount > 0 ? { tip: { percent: tipPercent, amount: tipAmount } } : {}) } });
       if (!saved.ok) { toast.error(saved.error); return; }
       // The order code goes in the message so the till can confirm it arrived by WhatsApp.
       const msg = buildMessage(lines, c, `${brand.city} - ${brand.region}`, new Date(), { brand, code: saved.code, tip: saved.tip ?? tipAmount, tipPercent });
-      try { localStorage.setItem("hw-client", JSON.stringify({ name: c.name, phone: c.phone, address: c.address })); } catch { /* ignore */ }
+      if (allowed("client")) try { localStorage.setItem("hw-client", JSON.stringify({ name: c.name, phone: c.phone, address: c.address })); } catch { /* ignore */ }
       playOrderSuccessSound();
-      // Order sent: empty the cart and leave the landing page behind, so coming back from WhatsApp starts fresh.
+      // Order registered: empty cart, back to the start, and a notice with the order number (OrderSent).
+      const url = brand.info.wa(msg);
       clear(); setOpen(false); setStep("cart"); token.current = "";
-      try { localStorage.setItem("hw-cart-v1", "[]"); sessionStorage.setItem("hw-sent", "1"); } catch { /* ignore */ }
-      window.history.replaceState(null, "", "/");
-      // Same-tab handoff avoids popup blocking.
-      window.location.assign(brand.info.wa(msg));
+      try { localStorage.setItem("hw-cart-v1", "[]"); sessionStorage.setItem(SENT_KEY, JSON.stringify({ code: saved.code, url, at: Date.now() } satisfies SentOrder)); } catch { /* ignore */ }
+      if (tab) { opened = true; tab.opener = null; tab.location.replace(url); }
+      // The shop goes to the start first: on phones it stays there while WhatsApp opens on top. Never wait long for it.
+      await Promise.race([navigate({ to: "/" }), new Promise((r) => setTimeout(r, 1500))]);
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      window.dispatchEvent(new Event(SENT_EVENT));
+      if (!tab) window.location.assign(how === "app" ? appLink(url) : url);
     } catch {
       toast.error("No pudimos registrar el pedido. Revisa tu conexión e inténtalo de nuevo.");
-    } finally { setSending(false); }
+    } finally { setSending(false); if (tab && !opened) tab.close(); }
   };
 
   if (!open) return null;
@@ -244,6 +254,13 @@ export function CartDrawer() {
               <label className="lbl">¿Con cuánto pagas? <input className="field" inputMode="numeric" value={f.cashWith} maxLength={12} onChange={(e) => set("cashWith", e.target.value)} placeholder="Ej: 50.000" /></label>
             )}
             <label className="lbl">Notas del pedido<textarea className="field" rows={2} maxLength={200} value={f.notes} onChange={(e) => set("notes", e.target.value)} /></label>
+            {legal.on && (
+              <div className="agree">
+                <label><input type="checkbox" checked={agree} onChange={(e) => { setAgree(e.target.checked); setAgreeError(false); }} aria-invalid={agreeError} />
+                  <span>Autorizo el <Link to="/legal/$doc" params={{ doc: "datos" }} target="_blank">tratamiento de mis datos</Link> para atender este pedido y acepto los <Link to="/legal/$doc" params={{ doc: "terminos" }} target="_blank">términos y condiciones</Link>.</span></label>
+                {agreeError && <em role="alert">Marca la casilla para enviar el pedido</em>}
+              </div>
+            )}
           </div>
         )}
 

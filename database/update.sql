@@ -367,3 +367,8 @@ PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_s
 SET @hw_type := (SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payments' AND COLUMN_NAME = 'method');
 SET @hw_sql := IF(@hw_type IS NOT NULL AND @hw_type NOT LIKE '%efectivo%', 'ALTER TABLE payments MODIFY method ENUM(''wompi'',''nequi'',''bancolombia'',''daviplata'',''efectivo'',''transferencia'') NOT NULL', 'SELECT 1');
 PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+
+-- v5.6 · Autorización de datos personales: versión de la política aceptada en cada pedido (la fecha es created_at).
+SET @hw_exists := (SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'orders' AND COLUMN_NAME = 'privacy_version');
+SET @hw_sql := IF(@hw_exists = 0, 'ALTER TABLE orders ADD COLUMN privacy_version VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;

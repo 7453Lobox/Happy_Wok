@@ -255,7 +255,7 @@ function Admin() {
         {tab === "dashboard" && canSeeDashboard(r) && <DashboardPanel items={items} todayOnly={!canSeeAllPeriods(r)} onEditItem={editor ? (id) => { const item = items.find((i) => i.id === id.replace(/@grande$/, "")); if (item) setEditing(item); } : undefined} />}
         {tab === "sub" && editor && <SubscriptionPanel onRenew={() => setTab("pay")} />}
         {tab === "pay" && editor && <PaymentsPanel />}
-        {tab === "super" && isSa && <SuperAdminPanel at={saAt} />}
+        {tab === "super" && isSa && <SuperAdminPanel at={saAt} onGo={setSaAt} />}
         {tab === "team" && r && <TeamPanel me={r} />}
         {tab === "qr" && canSeeQr(r) && <QrPanel />}
         {tab === "me" && <MyPassword email={role.data?.email ?? ""} name={role.data?.name ?? ""} />}

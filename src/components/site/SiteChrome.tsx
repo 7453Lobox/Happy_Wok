@@ -4,6 +4,10 @@ import { CookingPot, Facebook, Instagram, MessageCircle, Moon, Music2, ShoppingB
 import { fmt } from "@/data/menu";
 import { useBrand } from "@/lib/brand-context";
 import { useCart } from "@/lib/cart";
+import { allowed, CONSENT_EVENT, openConsent } from "@/lib/consent";
+import { LEGAL_DOCS, LEGAL_SLUGS } from "@/lib/legal";
+import { useLegalFlags } from "@/lib/site-context";
+import { WhatsAppIcon } from "@/components/site/WhatsAppIcon";
 import { loadMuted, playCartToggleSound, setMuted } from "@/lib/sfx";
 
 type Theme = "happy" | "dark" | "light";
@@ -16,12 +20,16 @@ export function useSiteTheme() {
   }, []);
   useEffect(() => {
     document.documentElement.dataset["theme"] = theme;
-    try { localStorage.setItem("hw-theme", theme); } catch { /* ignore */ }
+    // Remembered only with permission; also when the permission is given after choosing the theme.
+    const keep = () => { if (allowed("prefs")) try { localStorage.setItem("hw-theme", theme); } catch { /* ignore */ } };
+    keep();
+    window.addEventListener(CONSENT_EVENT, keep);
+    return () => window.removeEventListener(CONSENT_EVENT, keep);
   }, [theme]);
   return [theme, setTheme] as const;
 }
 
-export function Topbar({ page, ordering = true, menuOnly = false }: { page: "home" | "carta"; ordering?: boolean; menuOnly?: boolean }) {
+export function Topbar({ page, ordering = true, menuOnly = false }: { page: "home" | "carta" | "legal"; ordering?: boolean; menuOnly?: boolean }) {
   const [theme, setTheme] = useSiteTheme();
   const [muted, setMute] = useState(false);
   const { count, setOpen } = useCart();
@@ -64,6 +72,7 @@ export function Topbar({ page, ordering = true, menuOnly = false }: { page: "hom
 
 export function SiteFooter() {
   const { name, tagline, slogan, logoSrc, info } = useBrand();
+  const legal = useLegalFlags();
   return (
     <footer className="hw-foot">
       <div className="hw-wrap hw-foot-row">
@@ -73,10 +82,18 @@ export function SiteFooter() {
           {info.instagram && <a href={info.instagram} target="_blank" rel="noopener noreferrer" aria-label={`Instagram de ${name}`}><Instagram /></a>}
           {info.facebook && <a href={info.facebook} target="_blank" rel="noopener noreferrer" aria-label={`Facebook de ${name}`}><Facebook /></a>}
           {info.tiktok && <a href={info.tiktok} target="_blank" rel="noopener noreferrer" aria-label={`TikTok de ${name}`}><Music2 /></a>}
-          <a href={info.wa()} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp de ${name}`}><MessageCircle /></a>
+          <a href={info.wa()} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp de ${name}`}><WhatsAppIcon /></a>
         </div>
       </div>
+      {legal.on && (
+        <nav className="hw-wrap hw-foot-docs" aria-label="Información legal">
+          {LEGAL_SLUGS.map((s) => <Link key={s} to="/legal/$doc" params={{ doc: s }}>{LEGAL_DOCS[s]}</Link>)}
+          <button type="button" onClick={openConsent}>Configurar cookies</button>
+          <a href="https://www.sic.gov.co" target="_blank" rel="noopener noreferrer">Superintendencia de Industria y Comercio</a>
+        </nav>
+      )}
       <div className="hw-wrap hw-foot-legal">
+        {legal.on && legal.alcohol && <p>Prohíbese el expendio de bebidas embriagantes a menores de edad (Ley 124 de 1994).</p>}
         <p>Precios en pesos colombianos · Carta vigente · El domicilio se confirma por WhatsApp</p>
         <p>© 2026 {[name, info.tagShort].filter(Boolean).join(" · ")} - Todos los derechos reservados. · Sitio desarrollado por <a className="foot-link" href="https://www.xatrix.co/" target="_blank" rel="noopener noreferrer">Xatrix.co</a></p>
       </div>

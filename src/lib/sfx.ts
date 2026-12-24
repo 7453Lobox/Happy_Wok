@@ -1,10 +1,12 @@
+import { allowed } from "./consent";
+
 let ctx: AudioContext | null = null;
 let muted = false;
 
 export const isMuted = () => muted;
 export const setMuted = (m: boolean) => {
   muted = m;
-  try { localStorage.setItem("hw-mute", m ? "1" : "0"); } catch { /* ignore */ }
+  if (allowed("prefs")) try { localStorage.setItem("hw-mute", m ? "1" : "0"); } catch { /* ignore */ }
 };
 export const loadMuted = () => {
   try { muted = localStorage.getItem("hw-mute") === "1"; } catch { /* ignore */ }

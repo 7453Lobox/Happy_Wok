@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS orders (
   delivered_at DATETIME(3) NULL,
   receipt_id CHAR(36) NULL,
   cancel_reason VARCHAR(160) NOT NULL DEFAULT '',
+  privacy_version VARCHAR(10) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL,
   tab_id CHAR(36) NULL,
   round_no TINYINT UNSIGNED NULL,
   source ENUM('web','mesero') NOT NULL DEFAULT 'web',

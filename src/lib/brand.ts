@@ -10,6 +10,12 @@ export type Brand = {
   /** What it sells, used in page titles: "Happy Wok · Arroces al wok y asados en Barranquilla". */
   specialty: string;
   slogan: string;
+  /** Legal data of the business, the only source for the legal pages. Empty = not given yet. */
+  legalName: string;
+  nit: string;
+  email: string;
+  /** Address for legal notices. */
+  notify: string;
   /** Version of the uploaded logo (served by /api/brand-logo), or "" for the built-in one. */
   logo: string;
   primary: string;
@@ -35,6 +41,7 @@ export type Brand = {
 
 export const DEFAULT_BRAND: Brand = {
   name: "Happy Wok", tagline: "Arroces y Wok · Asados", specialty: "Arroces al wok y asados", slogan: "Sabemos lo que te hará feliz",
+  legalName: "", nit: "", email: "", notify: "",
   logo: "", primary: "#D91A1A", accent: "#D4A017",
   address: "Carrera 27 # 46-20", city: "Barranquilla", region: "Atlántico", mapUrl: "",
   whatsapp: "573203056948", instagram: "happywokcol", facebook: "", tiktok: "",
@@ -43,6 +50,9 @@ export const DEFAULT_BRAND: Brand = {
 };
 
 export const HEX = /^#[0-9a-f]{6}$/i;
+export const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/** Identity card or NIT, with or without dots and check digit. */
+export const NIT = /^\d[\d.]{4,14}(-\d)?$/;
 export const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Social handle from what people paste: "@user", "user" or the full profile link. */
 export const handle = (v: string) => (v.trim().replace(/^(https?:\/\/(www\.|m\.)?[^/]+|(www\.|m\.)?instagram\.com)\//i, "").split(/[/?#]/)[0] ?? "").replace(/^@/, "").replace(/[^\w.-]/g, "").slice(0, 60);
@@ -66,6 +76,7 @@ export function normalizeBrand(v: unknown): Brand {
   const days = Array.isArray(o.days) ? [...new Set(o.days.filter((n): n is number => Number.isInteger(n) && n >= 0 && n <= 6))].sort((a, b) => a - b) : [];
   return {
     name: req("name", 40), tagline: opt("tagline", 60), specialty: opt("specialty", 60), slogan: req("slogan", 60),
+    legalName: opt("legalName", 100), nit: NIT.test(opt("nit", 20)) ? opt("nit", 20) : "", email: EMAIL.test(opt("email", 120)) ? opt("email", 120) : "", notify: opt("notify", 140),
     logo: like("logo", /^[a-f0-9]{0,16}$/), primary: like("primary", HEX).toUpperCase(), accent: like("accent", HEX).toUpperCase(),
     address: req("address", 80), city: req("city", 40), region: opt("region", 40), mapUrl: like("mapUrl", /^(https:\/\/\S{1,400})?$/),
     whatsapp: like("whatsapp", /^\d{10,15}$/),

@@ -19,6 +19,9 @@ import { brandInfo, brandLogoUrl, DEFAULT_BRAND } from "@/lib/brand";
 import { BrandProvider, brandQuery } from "@/lib/brand-context";
 import { DEFAULT_SITE, siteQuery } from "@/lib/site-context";
 import { ClosedPage } from "@/components/site/ClosedPage";
+import { CookieConsent } from "@/components/site/CookieConsent";
+import { OrderSent } from "@/components/site/OrderSent";
+import { setConsentRequired } from "@/lib/consent";
 
 
 function NotFoundComponent() {
@@ -133,7 +136,9 @@ function RootShell({ children }: { children: ReactNode }) {
 function SiteGate({ initial, children }: { initial: SiteInfo; children: ReactNode }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
   const { data: site } = useQuery({ ...siteQuery, initialData: initial, refetchInterval: 60_000 });
-  if (site.state === "open" || /^\/(admin|auth|reset-password)/.test(path)) return children;
+  if (typeof window !== "undefined") setConsentRequired(site.legal.on);
+  if (/^\/(admin|auth|reset-password)/.test(path)) return children;
+  if (site.state === "open") return <>{children}<OrderSent />{site.legal.on && <CookieConsent />}</>;
   return <ClosedPage state={site.state} title={site.title} text={site.text} />;
 }
 
