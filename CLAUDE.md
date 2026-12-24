@@ -12,7 +12,7 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Carpeta: `/home/xatrix/web/happywok.xatrix.co/private/happy-wok`.
 - Base de datos: MariaDB 11.4, `xatrix_happytrix_db`.
 - Otros sitios en el mismo VPS: Cuadrados Burger :3000, Garden House :3001, menuyapp :3002, mjautopartes :3007.
-- Versión en producción: **v5.4** (desplegada el 23/12/2026 según el usuario, con los pasos del README). En GitHub (`main`) está la **v5.5**, con ZIP generado y pendiente de desplegar.
+- Versión en producción: **v5.5** (desplegada el 23/12/2026 según el usuario, con los pasos del README). En GitHub (`main`) está la misma versión.
 
 ## Stack
 - TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
@@ -93,7 +93,7 @@ systemctl restart happywok.service
 - Probar el conector de impresoras (.exe) en el PC de caja con la impresora real del cliente (modelo aún desconocido).
 - Revisar el responsive en móviles.
 - Probar en papel (58 y 80 mm) el QR de Instagram de la factura.
-- Tras desplegar v5.4: escribir las cuentas en Cobros y contacto, revisar las fechas reales de la suscripción y hacer un pedido de prueba en producción.
+- En producción (v5.5): escribir las cuentas en Cobros y contacto, revisar las fechas reales de la suscripción y hacer un pedido de prueba en producción.
 - Multi-Sedes: la app todavía maneja una sola sede (`SEDES[0]`) y el cobro no suma las sedes adicionales; falta desarrollarlo antes de venderlo.
 - Fase 3: hecha con Factus; falta probar con credenciales del sandbox real e implementar Alegra y Siigo.
 - Nueva propuesta comercial en PDF con precios vigentes, página de módulos, comparación con Fudo y validez de 7 días.
