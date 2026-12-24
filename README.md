@@ -19,6 +19,10 @@ Suscripción y Pagos funcionan igual que en Cuadrados. **`database/import.sql` c
 ### Fotos
 Solo hay 4 fotos reales (bowl con queso, ejecutivo con crocante, bowl con carne y fachada). Los platos sin foto usan ilustraciones de la marca por categoría. Sube las fotos reales desde **Editar menú → Editar → Subir foto**.
 
+## Novedades v5.8 · Botón «Aplicar» en Promociones
+- Los días o meses gratis se aplican también desde Planes y precios → Promociones, con el botón **Aplicar**: muestra las fechas, pide confirmación y hace lo mismo que Gestionar. «Encender» solo publica la oferta.
+- Si la promoción no incluye el plan actual, lo dice en lugar de mostrar el botón. Sin cambios en la base de datos.
+
 ## Novedades v5.7 · Promociones
 - **Promociones** (Super Admin → Planes y precios): días o meses gratis, o un descuento en la mensualidad, con planes, vigencia y si la ve el cliente. Se guardan aparte: restaurar los precios de fábrica no las borra.
 - Los días o meses gratis se aplican en Plan y sitio → Gestionar → «Aplicar promoción»: mueve la fecha de desactivación y deja un movimiento de $0 en Pagos. Empieza hoy, o cuando terminen los días ya pagados.
@@ -172,24 +176,24 @@ Todo se activa por restaurante en **Super Admin → Módulos contratados**. Sin 
 - **Planes nuevos:** Digital Esencial $1.150.000/año · Pro Autogestionable $1.500.000/año + $90.000/mes · Multi-Sedes $2.150.000/año + $650.000 y $90.000/mes por sede adicional. Pro y Multi incluyen la landing principal.
 - Las imágenes hiperrealistas de categorías, platos y el paso 01 se agregan cuando estén generadas (prompts en el documento compartido).
 
-## Actualizar el VPS a v5.7 (sin tocar nginx ni otros sitios)
+## Actualizar el VPS a v5.8 (sin tocar nginx ni otros sitios)
 La app sigue en el puerto 3005 con la plantilla `node-3005`. No cambies nginx ni uses `fuser`.
 Sube el ZIP desde Hestia a `/home/xatrix/web/happywok.xatrix.co/private/` y ejecuta los pasos por consola. Cada comprobación se detiene si algo no quedó bien: no sigas si una falla.
 
 ```bash
 # 1) Descomprimir en una carpeta temporal y comprobar que es la versión nueva
 rm -rf /root/happywok-new && mkdir -p /root/happywok-new
-unzip -q -o /home/xatrix/web/happywok.xatrix.co/private/happy-wok-hestia_v5.7.zip -d /root/happywok-new
-ls /root/happywok-new/happy-wok/src/components/admin/PromosPanel.tsx   # si no existe, el ZIP no es el correcto
+unzip -q -o /home/xatrix/web/happywok.xatrix.co/private/happy-wok-hestia_v5.8.zip -d /root/happywok-new
+grep -c "serviceAdmin" /root/happywok-new/happy-wok/src/components/admin/PromosPanel.tsx   # debe ser mayor que 0; si no, el ZIP no es el correcto
 
 # 2) Copiar sobre la app y comprobar la copia
 cd /home/xatrix/web/happywok.xatrix.co/private/happy-wok    # siempre volver a entrar
-cp -a .env /root/happywok-env-antes-v5.7                     # copia de tu configuración
+cp -a .env /root/happywok-env-antes-v5.8                     # copia de tu configuración
 cp -a /root/happywok-new/happy-wok/. .
-grep -c "promo_id" src/lib/service.server.ts    # debe ser mayor que 0; si no, los archivos no se copiaron
+grep -c "serviceAdmin" src/components/admin/PromosPanel.tsx    # debe ser mayor que 0; si no, los archivos no se copiaron
 
 # 3) Respaldo, base de datos, dependencias, pruebas y compilación
-mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v5.7.sql && ls -lh /root/happywok-antes-v5.7.sql   # no debe pesar 0
+mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v5.8.sql && ls -lh /root/happywok-antes-v5.8.sql   # no debe pesar 0
 mariadb xatrix_happytrix_db < database/update.sql
 mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM orders LIKE 'privacy_version'"    # debe aparecer
 mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM payments LIKE 'promo_id'; SHOW COLUMNS FROM payments LIKE 'method'"    # deben aparecer los dos; method debe incluir 'promocion'
