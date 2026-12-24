@@ -12,13 +12,13 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Carpeta: `/home/xatrix/web/happywok.xatrix.co/private/happy-wok`.
 - Base de datos: MariaDB 11.4, `xatrix_happytrix_db`.
 - Otros sitios en el mismo VPS: Cuadrados Burger :3000, Garden House :3001, menuyapp :3002, mjautopartes :3007.
-- Versión en producción: **v5.7** (desplegada el 24/12/2026 según el usuario, con los pasos del README). En GitHub (`main`) está la v5.8 (botón «Aplicar» en Promociones), aún sin desplegar.
+- Versión en producción: **v5.8** (desplegada el 24/12/2026 según el usuario, con los pasos del README). En GitHub (`main`) está la misma versión.
 
 ## Stack
 - TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
 - GSAP (animaciones de scroll: Parallax, Reveal, Pinned, Expand, Horizontal), zod, bcryptjs, jspdf, qrcode.
 - Réplica adaptada de "Cuadrados Burger".
-- Comandos: `npm install --legacy-peer-deps`, `npm run test` (161 pruebas en v5.7; 154 en v5.6; 137 en v5.5; 122 en v5.4; 116 en v5.3; 109 en v5.2; 108 en v5.1; 69 en v3.2), `npm run build`, `npm run account`.
+- Comandos: `npm install --legacy-peer-deps`, `npm run test` (161 pruebas en v5.8 y v5.7; 154 en v5.6; 137 en v5.5; 122 en v5.4; 116 en v5.3; 109 en v5.2; 108 en v5.1; 69 en v3.2), `npm run build`, `npm run account`.
 - Conector de impresoras para Windows en `connector/` (se compila con `connector/build.sh`; genera `public/downloads/Conector-Impresoras-HappyWok.zip`, que sí va en git porque el panel lo ofrece).
 
 ## Funcionalidad
@@ -50,7 +50,7 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Legal (v5.6): textos y reglas en `src/lib/legal.ts` (seis páginas en `/legal/$doc`), textos editados, zona, tiempo y vigencia en `site_settings.legal`; la razón social, el NIT, el correo y la dirección de notificaciones salen solo de la marca (`Brand.legalName`, `nit`, `email`, `notify`). Son los datos del restaurante, nunca los de Xatrix. Pantalla `LegalPanel.tsx` (Super Admin → Legal, se puede apagar). Una línea cuyo dato falta no se muestra. `orders.privacy_version` guarda la versión de la política que aceptó el cliente; el servidor rechaza pedidos web sin esa autorización.
 - Cookies (v5.6): `src/lib/consent.ts`. Todo lo que se guarde en el navegador del cliente debe estar en `CONSENT_CATS` (la política lo lista) y, si no es necesario, escribirse solo si `allowed(...)`. Si se agrega analítica o publicidad: categoría nueva, subir `VERSION` y corregir el texto de la política, que hoy dice que no se usan.
 - Envío del pedido (v5.6): `src/lib/wa-handoff.ts`. En PC WhatsApp abre en otra pestaña; en celular abre la app. La tienda vuelve al inicio con el carrito vacío y muestra `OrderSent`.
-- Promociones (v5.7): reglas en `src/lib/promos.ts`, servidor en `promos.server.ts`, lista en `site_settings.promos` (aparte de `pricing`), pantalla `PromosPanel.tsx` y aplicación en `service.server.ts` (acción `promo`), con botón en Gestionar y, desde la v5.8 (aún sin desplegar), también en `PromosPanel.tsx`. Todo cobro de mensualidad debe calcularse con `promoPrice`, no con `periodAmount`. Una promoción cuenta como usada por `payments.promo_id`; al cliente también le cuenta un pago pendiente reciente.
+- Promociones (v5.7): reglas en `src/lib/promos.ts`, servidor en `promos.server.ts`, lista en `site_settings.promos` (aparte de `pricing`), pantalla `PromosPanel.tsx` y aplicación en `service.server.ts` (acción `promo`), con botón en Gestionar y, desde la v5.8, también en `PromosPanel.tsx`. Todo cobro de mensualidad debe calcularse con `promoPrice`, no con `periodAmount`. Una promoción cuenta como usada por `payments.promo_id`; al cliente también le cuenta un pago pendiente reciente.
 - Dirección del producto: el Super Admin se llevará a MenuyApp (multiempresa, proyecto aparte). Happy Wok es un restaurante personalizado, no una plantilla.
 
 ## Precios vigentes (valores de fábrica en `src/lib/billing.ts`; desde v5.1 el SuperAdmin los edita en «Planes y precios», guardados en `site_settings.pricing`, historial en `pricing_log`; servidor: `readPricing` en `billing.server.ts`)
@@ -99,7 +99,7 @@ systemctl restart happywok.service
 - Completar en Super Admin → Marca → Identidad los datos legales de Happy Wok (razón social, NIT, correo, dirección de notificaciones) y en Legal la zona y el tiempo de entrega; revisión de los textos por un abogado.
 - Probar el envío del pedido en un iPhone y un Android físicos.
 - Probar en papel (58 y 80 mm) el QR de Instagram de la factura.
-- En producción (v5.7): aplicar «Primer mes gratis» en Gestionar (o con el botón «Aplicar» de Promociones desde la v5.8) cuando el cliente confirme (hasta el 10/01/2027), revisando antes la fecha de desactivación; escribir las cuentas en Cobros y contacto y hacer un pedido de prueba en producción.
+- En producción (v5.8): aplicar «Primer mes gratis» con el botón «Aplicar» de Promociones (o en Gestionar) cuando el cliente confirme (en el panel vence el 31/01/2027; la propuesta dice 10/01/2027), revisando antes la fecha de desactivación; escribir las cuentas en Cobros y contacto y hacer un pedido de prueba en producción.
 - Multi-Sedes: la app todavía maneja una sola sede (`SEDES[0]`) y el cobro no suma las sedes adicionales; falta desarrollarlo antes de venderlo.
 - Fase 3: hecha con Factus; falta probar con credenciales del sandbox real e implementar Alegra y Siigo.
 - Propuesta comercial vigente: `Propuesta_Happy_Wok_v2.pdf` (fuera del repositorio, en la carpeta superior; su HTML está en `Happy Wok/`). Válida hasta el 10/01/2027, con el primer mes de mensualidad gratis en Pro y Multi-Sedes. Sin comparación con Fudo y con Facturación electrónica a $35.000/mes; el sistema trae $25.000 de fábrica (se cambia en Planes y precios).
