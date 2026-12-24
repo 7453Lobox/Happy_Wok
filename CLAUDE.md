@@ -12,7 +12,7 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Carpeta: `/home/xatrix/web/happywok.xatrix.co/private/happy-wok`.
 - Base de datos: MariaDB 11.4, `xatrix_happytrix_db`.
 - Otros sitios en el mismo VPS: Cuadrados Burger :3000, Garden House :3001, menuyapp :3002, mjautopartes :3007.
-- Versión en producción: **v5.5** (desplegada el 23/12/2026 según el usuario, con los pasos del README). En GitHub (`main`) está la misma versión. La **v5.6** está en GitHub y en ZIP, pendiente de desplegar en el VPS.
+- Versión en producción: **v5.6** (desplegada el 24/12/2026 según el usuario, con los pasos del README). En GitHub (`main`) está la misma versión.
 
 ## Stack
 - TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
@@ -59,7 +59,7 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Módulos/mes: Caja $43.300 · Pantalla de cocina $36.700 · Mesero $32.900 · Domicilios $27.100 (suman $140.000). Paquete Restaurante Completo (los cuatro) $89.900/mes. Solo en Pro y Multi-Sedes. Facturación electrónica: $25.000/mes de gestión; el restaurante paga a Factus directamente.
 - Descuentos: 10 % pagando 6 meses, 15 % pagando 12 meses.
 - Ejemplo: Pro Full + paquete completo = $159.900/mes + anualidad.
-- Competencia: Fudo, armado equivalente ≈ $290.000/mes + IVA, sin web ni marca propia.
+- Competencia: Fudo, armado equivalente $281.600/mes + IVA (Avanzado 118.900 + Mesas 12.900 + Monitor de Cocina 38.900 + Tu Delivery 110.900; fu.do/es-co/precios, 24/12/2026), con usuarios ilimitados, inventario y recetas.
 
 ## Reglas de trabajo
 - Cambiar solo lo que se pide. Nada "de paso".
@@ -98,8 +98,8 @@ systemctl restart happywok.service
 - Completar en Super Admin → Marca → Identidad los datos legales de Happy Wok (razón social, NIT, correo, dirección de notificaciones) y en Legal la zona y el tiempo de entrega; revisión de los textos por un abogado.
 - Probar el envío del pedido en un iPhone y un Android físicos.
 - Probar en papel (58 y 80 mm) el QR de Instagram de la factura.
-- En producción (v5.5): escribir las cuentas en Cobros y contacto, revisar las fechas reales de la suscripción y hacer un pedido de prueba en producción.
+- En producción (v5.6): escribir las cuentas en Cobros y contacto, revisar las fechas reales de la suscripción y hacer un pedido de prueba en producción.
 - Multi-Sedes: la app todavía maneja una sola sede (`SEDES[0]`) y el cobro no suma las sedes adicionales; falta desarrollarlo antes de venderlo.
 - Fase 3: hecha con Factus; falta probar con credenciales del sandbox real e implementar Alegra y Siigo.
-- Nueva propuesta comercial en PDF con precios vigentes, página de módulos, comparación con Fudo y validez de 7 días.
+- Propuesta comercial vigente: `Propuesta_Happy_Wok_v2.pdf` (fuera del repositorio, en la carpeta superior; su HTML está en `Happy Wok/`). Válida hasta el 10/01/2027, con el primer mes de mensualidad gratis en Pro y Multi-Sedes. Sin comparación con Fudo y con Facturación electrónica a $35.000/mes; el sistema trae $25.000 de fábrica (se cambia en Planes y precios).
 - Del README: 2FA para "Borrar todos los pedidos", límite de peticiones (configurar en Cloudflare/Hestia), fechas reales de suscripción y credenciales Wompi.
