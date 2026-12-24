@@ -12,7 +12,7 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Carpeta: `/home/xatrix/web/happywok.xatrix.co/private/happy-wok`.
 - Base de datos: MariaDB 11.4, `xatrix_happytrix_db`.
 - Otros sitios en el mismo VPS: Cuadrados Burger :3000, Garden House :3001, menuyapp :3002, mjautopartes :3007.
-- Versión en producción: **v5.6** (desplegada el 24/12/2026 según el usuario, con los pasos del README). La **v5.7** (promociones) está terminada en local, sin desplegar.
+- Versión en producción: **v5.7** (desplegada el 24/12/2026 según el usuario, con los pasos del README). En GitHub (`main`) está la misma versión.
 
 ## Stack
 - TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
@@ -99,7 +99,7 @@ systemctl restart happywok.service
 - Completar en Super Admin → Marca → Identidad los datos legales de Happy Wok (razón social, NIT, correo, dirección de notificaciones) y en Legal la zona y el tiempo de entrega; revisión de los textos por un abogado.
 - Probar el envío del pedido en un iPhone y un Android físicos.
 - Probar en papel (58 y 80 mm) el QR de Instagram de la factura.
-- En producción (v5.6): escribir las cuentas en Cobros y contacto, revisar las fechas reales de la suscripción y hacer un pedido de prueba en producción.
+- En producción (v5.7): aplicar «Primer mes gratis» en Gestionar cuando el cliente confirme (hasta el 10/01/2027), revisando antes la fecha de desactivación; escribir las cuentas en Cobros y contacto y hacer un pedido de prueba en producción.
 - Multi-Sedes: la app todavía maneja una sola sede (`SEDES[0]`) y el cobro no suma las sedes adicionales; falta desarrollarlo antes de venderlo.
 - Fase 3: hecha con Factus; falta probar con credenciales del sandbox real e implementar Alegra y Siigo.
 - Propuesta comercial vigente: `Propuesta_Happy_Wok_v2.pdf` (fuera del repositorio, en la carpeta superior; su HTML está en `Happy Wok/`). Válida hasta el 10/01/2027, con el primer mes de mensualidad gratis en Pro y Multi-Sedes. Sin comparación con Fudo y con Facturación electrónica a $35.000/mes; el sistema trae $25.000 de fábrica (se cambia en Planes y precios).
