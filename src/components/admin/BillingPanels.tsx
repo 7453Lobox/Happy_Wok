@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, CalendarClock, Check, CheckCircle2, ChevronRight, CreditCard, FileDown, FileText, Sparkles, ChevronsUpDown } from "lucide-react";
+import { AlertTriangle, CalendarClock, Check, CheckCircle2, ChevronRight, CreditCard, FileDown, FileText, Sparkles, ChevronsUpDown, Gift } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 
 import { fmt, MENU } from "@/data/menu";
-import { annualPrice, daysLeft, DEFAULT_PRICING, listName, listPrice, modulesMonthly, monthlyAmount, needsReminder, normalizeMode, packApplies, periodAmount, periodDiscount, planById, planFeatures, planLabel, SITE_MODE_LABEL, type PeriodKind } from "@/lib/billing";
+import { annualPrice, daysLeft, DEFAULT_PRICING, listName, listPrice, modulesMonthly, monthlyAmount, needsReminder, normalizeMode, packApplies, planById, planFeatures, planLabel, SITE_MODE_LABEL, type PeriodKind } from "@/lib/billing";
 import { MODULE_INFO } from "@/lib/pos";
+import { promoBenefit, promoPrice } from "@/lib/promos";
+import { today } from "@/lib/service";
 import { getBilling, startPayment, confirmPayment } from "@/lib/billing.functions";
 import { useBrand } from "@/lib/brand-context";
 import { ACCOUNT_KEYS, ACCOUNT_LABEL, accountText, DEFAULT_PROVIDER, providerWa, type AccountKey } from "@/lib/provider";
@@ -21,7 +23,7 @@ const box = "rounded-b-2xl rounded-tr-2xl border bg-card p-5 space-y-5";
 const card = "rounded-2xl border bg-[var(--card2)] p-5";
 const head = { fontFamily: "var(--font-head)" } as const;
 const dateEs = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
-const METHOD: Record<string, string> = { wompi: "Wompi", nequi: "Nequi", bancolombia: "Bancolombia", daviplata: "Daviplata", efectivo: "Efectivo", transferencia: "Transferencia" };
+const METHOD: Record<string, string> = { wompi: "Wompi", nequi: "Nequi", bancolombia: "Bancolombia", daviplata: "Daviplata", efectivo: "Efectivo", transferencia: "Transferencia", promocion: "Promoción" };
 const STATUS: Record<string, string> = { paid: "Pagado", pending: "Pendiente", failed: "Rechazado" };
 
 function useBilling() {
@@ -59,12 +61,17 @@ export function SubscriptionPanel({ onRenew }: { onRenew?: () => void }) {
   const ask = (name: string) => window.open(providerWa(provider, `Hola, quiero cambiar el plan de ${brandName} a ${name}.`), "_blank");
   const options = pr.plans.filter((p) => !p.soon);
   const ar = pr.plans.find((p) => p.soon);
+  const free = q.data?.payments.find((p) => p.method === "promocion" && p.status === "paid" && (p.period_end ?? "") >= today());
   return (
     <section className="space-y-4 rounded-b-2xl rounded-tr-2xl border bg-card/40 p-3 sm:p-4">
       <div className="flex items-start justify-between gap-3 px-2 pt-1">
         <div><h2 className="text-3xl text-[var(--amber)]">Mi suscripción</h2><p className="text-muted-foreground">Gestiona el plan de tu restaurante</p></div>
         <div className="text-right"><p className="text-sm">Renueva en</p><p className="text-2xl font-bold text-[var(--amber)]" style={head}>{Math.max(left, 0)} días</p></div>
       </div>
+      {(free || !!q.data?.promos.length) && <div className={`${pc} grid gap-3 p-5`}>
+        {free && <p className="flex items-start gap-3"><Gift size={20} className="mt-0.5 shrink-0 text-[var(--amber)]" /><span className="min-w-0"><b>{free.concept}</b><br /><span className="text-sm">Promoción aplicada: vas gratis hasta el {dateEs(free.period_end!)}.</span></span></p>}
+        {q.data?.promos.map((p) => <p key={p.id} className="flex items-start gap-3"><Gift size={20} className="mt-0.5 shrink-0 text-[var(--amber)]" /><span className="min-w-0"><b>{p.name}</b><br /><span className="text-sm">{promoBenefit(p)}. Disponible hasta el {dateEs(p.to)}. {p.kind === "percent" ? "Se aplica al pagar, si supera el descuento del período." : <a className="font-semibold underline" href={providerWa(provider, `Hola, quiero activar la promoción «${p.name}» de ${brandName}.`)} target="_blank" rel="noopener noreferrer">Activarla por WhatsApp</a>}</span></span></p>)}
+      </div>}
       <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
         <div className={`${pc} flex flex-wrap justify-between gap-4 p-5`}>
           <div>
@@ -166,9 +173,9 @@ export function PaymentsPanel() {
   const [open, setOpen] = useState<string | null>(null);
   const [sort, setSort] = useState<{ k: SortKey; asc: boolean }>({ k: "date", asc: false });
   const pay = useMutation({
-    mutationFn: (method: "wompi" | AccountKey) => start({ data: { kind, method, origin: window.location.origin } }),
+    mutationFn: (method: "wompi" | AccountKey) => start({ data: { kind, method, origin: window.location.origin, amount: amountFor(kind) } }),
     onSuccess: (r) => {
-      if (!r.ok) { toast.error(r.error); return; }
+      if (!r.ok) { toast.error(r.error); if ("changed" in r) void qc.invalidateQueries({ queryKey: ["billing"] }); return; }
       qc.invalidateQueries({ queryKey: ["billing"] });
       if (r.url) window.location.href = r.url;
       else { setOpen(null); setNotice(r.noticeUrl); toast.success("Pago registrado. Se activará apenas confirmemos la transferencia."); }
@@ -184,7 +191,9 @@ export function PaymentsPanel() {
   const label = planLabel(sub.plan, normalizeMode(sub.plan, sub.site_mode), pr);
   const left = daysLeft(sub.paid_until);
   const monthly = monthlyAmount(sub.plan, 0, modulesMonthly(q.data?.modules, pr), pr);
-  const amountFor = (k: PeriodKind) => periodAmount(k, monthly, pr);
+  const priceFor = (k: PeriodKind) => promoPrice(k, monthly, pr, q.data?.promos ?? []);
+  const amountFor = (k: PeriodKind) => priceFor(k).amount;
+  const offer = (k: PeriodKind) => { const x = priceFor(k); return x.promo ? `${x.promo.name}: ${x.percent}% de descuento (antes ${fmt(x.base)})` : x.percent ? `${x.percent}% de descuento` : undefined; };
   const val = (p: any, k: SortKey) => k === "date" ? (p.paid_at ?? p.created_at) : k === "period" ? (p.period_start ?? "") : k === "amount" ? p.amount : String(p[k] ?? "");
   const list = [...(q.data?.payments ?? [])].sort((a: any, b: any) => { const x = val(a, sort.k), y = val(b, sort.k); return (x < y ? -1 : x > y ? 1 : 0) * (sort.asc ? 1 : -1); });
   const methods: { id: string; label: string; desc: string; info?: string }[] = [
@@ -193,7 +202,7 @@ export function PaymentsPanel() {
     { id: "card", label: "Tarjeta", desc: "Crédito o débito" },
   ];
   const chosen = methods.find((m) => m.id === open);
-  const Option = ({ k, title, price, sub: s }: { k: PeriodKind; title: string; price: number; sub?: string }) => {
+  const Option = ({ k, title, price, sub: s }: { k: PeriodKind; title: string; price: number; sub?: string | undefined }) => {
     const on = kind === k;
     return (
       <button onClick={() => setKind(k)} aria-pressed={on}
@@ -230,9 +239,9 @@ export function PaymentsPanel() {
             </div>
           )}
           <div className="grid gap-2">
-            <Option k="month" title="1 mes" price={amountFor("month")} />
-            <Option k="semester" title="6 meses" price={amountFor("semester")} sub={`${periodDiscount("semester", pr)}% de descuento`} />
-            <Option k="year" title="12 meses" price={amountFor("year")} sub={`${periodDiscount("year", pr)}% de descuento`} />
+            <Option k="month" title="1 mes" price={amountFor("month")} sub={offer("month")} />
+            <Option k="semester" title="6 meses" price={amountFor("semester")} sub={offer("semester")} />
+            <Option k="year" title="12 meses" price={amountFor("year")} sub={offer("year")} />
           </div>
           {modulesMonthly(q.data?.modules, pr) > 0 && <p className="text-sm text-muted-foreground">Incluye {fmt(plan.monthly)} del plan + {fmt(modulesMonthly(q.data?.modules, pr))} de módulos ({MODULE_INFO.filter((m) => q.data?.modules?.[m.key]).map((m) => m.name).join(", ")}).</p>}
           <button className="flex w-full items-center justify-between rounded-xl bg-primary px-4 py-3.5 text-base font-semibold text-primary-foreground transition hover:brightness-110 disabled:opacity-60 sm:px-6 sm:text-lg" disabled={pay.isPending || !q.data?.wompiReady} onClick={() => pay.mutate("wompi")}>

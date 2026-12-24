@@ -1,10 +1,12 @@
 /** Super Admin → Plan y sitio → Gestionar. The role is checked in site.functions. */
 import { randomUUID } from 'node:crypto';
 import type { PoolConnection } from 'mysql2/promise';
-import { annualPrice, addMonths, extendPaidUntil, modulesMonthly, monthlyAmount, normalizeMode, periodAmount, periodDiscount, PERIODS, planLabel, type PeriodKind } from './billing';
+import { annualPrice, addMonths, extendPaidUntil, modulesMonthly, monthlyAmount, normalizeMode, periodDiscount, PERIODS, planLabel, type PeriodKind } from './billing';
 import { normalizePayment, normalizeSub, readPricing } from './billing.server';
 import type { Payment, Subscription } from './billing.types';
 import { database, rows } from './db.server';
+import { freePeriod, livePromos, paymentConcept, promoBenefit, promoPrice } from './promos';
+import { readPromos, usedPromos } from './promos.server';
 import { extendTrial, isDay, today, type Service } from './service';
 import { readService } from './site.server';
 
@@ -14,7 +16,8 @@ type PayMethodIn = 'efectivo' | 'transferencia' | 'nequi' | 'bancolombia' | 'dav
 export type Manage =
   | { action: 'dates'; startedAt: string; paidUntil: string; cycleEnd: string }
   | { action: 'trial'; days: number }
-  | { action: 'pay'; kind: PayKind; method: PayMethodIn; amount: number; token: string }
+  | { action: 'pay'; kind: PayKind; method: PayMethodIn; amount: number; token: string; /** Promotion used, or "" to charge the usual price. */ promo: string }
+  | { action: 'promo'; id: string; /** Last day shown in the confirmation. */ to: string; token: string }
   | { action: 'suspend'; reason: string; todo: string; until: string }
   | { action: 'reactivate' }
   | { action: 'maintenance'; on: boolean; title: string; text: string }
@@ -24,19 +27,22 @@ type Conn = Parameters<typeof rows>[0];
 /** What each payment costs and which date it moves, with the prices of «Planes y precios» and the contracted modules. */
 async function quotes(conn: Conn, s: Subscription) {
   const { getModules } = await import('./pos.server');
-  const [pricing, modules] = await Promise.all([readPricing(conn), getModules(conn as PoolConnection)]);
+  const pricing = await readPricing(conn), modules = await getModules(conn as PoolConnection);
+  const live = livePromos(await readPromos(conn), s.plan, today(), await usedPromos(conn));
   const mode = normalizeMode(s.plan, s.site_mode), label = planLabel(s.plan, mode, pricing);
   const monthly = monthlyAmount(s.plan, 0, modulesMonthly(modules, pricing), pricing);
-  const list: { kind: PayKind; label: string; concept: string; months: number; amount: number; from: string; to: string }[] = [];
+  const list: { kind: PayKind; label: string; concept: string; months: number; amount: number; from: string; to: string; promo?: { id: string; name: string; percent: number; amount: number; concept: string } }[] = [];
   if (monthly > 0) for (const kind of ['month', 'semester', 'year'] as const) {
-    const months = PERIODS[kind].months, off = periodDiscount(kind, pricing), to = extendPaidUntil(s.paid_until, months);
-    list.push({ kind, months, amount: periodAmount(kind, monthly, pricing), from: addMonths(to, -months), to,
+    const months = PERIODS[kind].months, off = periodDiscount(kind, pricing), to = extendPaidUntil(s.paid_until, months), x = promoPrice(kind, monthly, pricing, live);
+    list.push({ kind, months, amount: x.base, from: addMonths(to, -months), to,
       label: months === 1 ? '1 mes' : `${months} meses${off ? ` · ${off} % de descuento` : ''}`,
-      concept: months === 1 ? `Mensualidad ${label}` : `${label} · ${months} meses (${off}% de descuento)` });
+      concept: paymentConcept(kind, label, off, null),
+      ...(x.promo ? { promo: { id: x.promo.id, name: x.promo.name, percent: x.percent, amount: x.amount, concept: paymentConcept(kind, label, x.percent, x.promo) } } : {}) });
   }
   const to = extendPaidUntil(s.cycle_end, 12);
   list.push({ kind: 'annual', months: 12, amount: annualPrice(s.plan, mode, !!s.landing_bonus, pricing), from: addMonths(to, -12), to, label: 'Anualidad del plan', concept: `Anualidad ${label}` });
-  return { quotes: list.filter((q) => q.amount > 0), label, monthly };
+  const free = monthly > 0 ? live.filter((p) => p.kind === 'free').map((p) => ({ id: p.id, name: p.name, benefit: promoBenefit(p), until: p.to, months: p.unit === 'month' ? p.amount : 0, ...freePeriod(p, s.paid_until, today()) })) : [];
+  return { quotes: list.filter((q) => q.amount > 0), free, label, monthly };
 }
 
 export async function overview() {
@@ -77,12 +83,29 @@ export async function manage(actor: { id: string; password_hash: string | null }
         if (dup) break;
         const q = (await quotes(conn, sub)).quotes.find((x) => x.kind === d.kind);
         if (!q) throw new Error('Ese pago no aplica en el plan actual');
-        if (q.amount !== d.amount) throw new Error('El valor cambió. Revísalo y confirma de nuevo.');
-        await conn.execute("INSERT INTO payments(id,reference,concept,months,amount,method,status,created_by,paid_at,period_start,period_end,notify_status) VALUES (?,?,?,?,?,?,'paid',?,UTC_TIMESTAMP(3),?,?,'manual')",
-          [randomUUID(), reference, q.concept, q.months, q.amount, d.method, actor.id, q.from, q.to]);
+        const promo = d.promo ? q.promo : undefined;
+        if (d.promo && promo?.id !== d.promo) throw new Error('Esa promoción ya no está disponible. Revisa el valor y confirma de nuevo.');
+        const amount = promo?.amount ?? q.amount;
+        if (amount !== d.amount) throw new Error('El valor cambió. Revísalo y confirma de nuevo.');
+        await conn.execute("INSERT INTO payments(id,reference,concept,months,amount,method,status,created_by,paid_at,period_start,period_end,notify_status,promo_id) VALUES (?,?,?,?,?,?,'paid',?,UTC_TIMESTAMP(3),?,?,'manual',?)",
+          [randomUUID(), reference, promo?.concept ?? q.concept, q.months, amount, d.method, actor.id, q.from, q.to, promo?.id ?? null]);
         // Digital Esencial has no monthly fee: its yearly payment moves both dates.
         if (d.kind !== 'annual') await conn.execute('UPDATE subscriptions SET paid_until=?,updated_at=UTC_TIMESTAMP(3) WHERE id=1', [q.to]);
         else await conn.execute(`UPDATE subscriptions SET cycle_end=?${sub.plan === 'esencial' ? ',paid_until=?' : ''},updated_at=UTC_TIMESTAMP(3) WHERE id=1`, sub.plan === 'esencial' ? [q.to, q.to] : [q.to]);
+        next = { ...s, state: 'active', since: s.state === 'active' ? s.since : now, trialEnds: '', reason: '', action: '', until: '' };
+        break;
+      }
+      case 'promo': {
+        const reference = `PR-${d.token}`;
+        const [dup] = await rows<{ id: string }>(conn, 'SELECT id FROM payments WHERE reference=?', [reference]);
+        if (dup) break;
+        if (s.state === 'closed') throw new Error('Primero restaura el sitio');
+        const q = (await quotes(conn, sub)).free.find((x) => x.id === d.id);
+        if (!q) throw new Error('Esa promoción ya no está disponible para este plan');
+        if (q.to !== d.to) throw new Error('Las fechas cambiaron. Revísalas y confirma de nuevo.');
+        await conn.execute("INSERT INTO payments(id,reference,concept,months,amount,method,status,created_by,paid_at,period_start,period_end,notify_status,promo_id) VALUES (?,?,?,?,0,'promocion','paid',?,UTC_TIMESTAMP(3),?,?,'manual',?)",
+          [randomUUID(), reference, `${q.name} · ${q.benefit}`, q.months, actor.id, q.from, q.to, q.id]);
+        await conn.execute('UPDATE subscriptions SET paid_until=?,updated_at=UTC_TIMESTAMP(3) WHERE id=1', [q.to]);
         next = { ...s, state: 'active', since: s.state === 'active' ? s.since : now, trialEnds: '', reason: '', action: '', until: '' };
         break;
       }

@@ -94,14 +94,14 @@ CREATE TABLE IF NOT EXISTS payments (
   concept VARCHAR(255) NOT NULL,
   months INT UNSIGNED NOT NULL DEFAULT 1,
   amount INT UNSIGNED NOT NULL,
-  method ENUM('wompi','nequi','bancolombia','daviplata','efectivo','transferencia') NOT NULL,
+  method ENUM('wompi','nequi','bancolombia','daviplata','efectivo','transferencia','promocion') NOT NULL,
   status ENUM('pending','paid','failed') NOT NULL DEFAULT 'pending',
   created_by CHAR(36) NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   paid_at DATETIME(3) NULL,
   period_start DATE NULL,
   period_end DATE NULL,
-  notify_status VARCHAR(40) NULL,
+  notify_status VARCHAR(40) NULL, promo_id VARCHAR(36) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NULL,
   INDEX idx_payments_created (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

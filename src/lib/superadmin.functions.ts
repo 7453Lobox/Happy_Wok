@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
+import { promoError } from './promos';
 
 const money = z.number().int().min(0).max(100_000_000);
 const planIds = z.array(z.enum(['esencial', 'pro', 'multi', 'ar'])).max(4);
@@ -49,12 +50,34 @@ export const pricingAdmin = createServerFn({ method: 'POST' })
     }
     const [saved] = await rows<{ n: number }>(db, "SELECT COUNT(*) AS n FROM site_settings WHERE `key`='pricing'");
     const [sub] = await rows<{ plan: string }>(db, 'SELECT plan FROM subscriptions WHERE id=1');
+    const { normalizePromos, promosDiff } = await import('./promos');
+    /** Changes of promotions saved in the same log. */
+    const notes = (a: { promos?: unknown }, b: { promos?: unknown }) => promosDiff(normalizePromos(a.promos), normalizePromos(b.promos));
     const log = await rows<{ changed_at: Date | string; who: string; before_json: string; after_json: string }>(db,
       "SELECT l.changed_at, COALESCE(NULLIF(a.display_name,''),a.email,'') AS who, l.before_json, l.after_json FROM pricing_log l LEFT JOIN accounts a ON a.id=l.changed_by ORDER BY l.changed_at DESC LIMIT 50");
     return {
       pricing: await readPricing(db), custom: Number(saved?.n ?? 0) > 0, plan: sub?.plan ?? 'pro',
-      log: log.map((r) => ({ at: r.changed_at instanceof Date ? r.changed_at.toISOString() : new Date(`${String(r.changed_at).replace(' ', 'T')}Z`).toISOString(), who: r.who, before: normalizePricing(JSON.parse(r.before_json)), after: normalizePricing(JSON.parse(r.after_json)) })),
+      log: log.map((r) => ({ at: r.changed_at instanceof Date ? r.changed_at.toISOString() : new Date(`${String(r.changed_at).replace(' ', 'T')}Z`).toISOString(), who: r.who, before: normalizePricing(JSON.parse(r.before_json)), after: normalizePricing(JSON.parse(r.after_json)), notes: notes(JSON.parse(r.before_json), JSON.parse(r.after_json)) })),
     };
+  });
+
+const promoInput = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('get') }),
+  z.object({ action: z.literal('save'), promo: z.object({
+    id: z.string().max(36).regex(/^[\w-]*$/, 'Promoción no válida'), name: z.string().trim().max(60), kind: z.enum(['free', 'percent']), unit: z.enum(['day', 'month']), amount: z.number(),
+    plans: z.array(z.enum(['esencial', 'pro', 'multi'])).max(3), from: z.string().max(10), to: z.string().max(10), on: z.boolean(), visible: z.boolean(),
+  }).superRefine((p, c) => { const e = promoError(p); if (e) c.addIssue({ code: 'custom', message: e }); }) }),
+  z.object({ action: z.literal('remove'), id: z.string().min(1).max(36) }),
+]);
+/** SuperAdmin only: «Promociones» in Planes y precios. */
+export const promosAdmin = createServerFn({ method: 'POST' })
+  .inputValidator((d: unknown) => { try { return promoInput.parse(d); } catch (e) { throw new Error(e instanceof z.ZodError ? e.issues[0]?.message ?? 'Datos no válidos' : 'Datos no válidos'); } })
+  .handler(async ({ data }) => {
+    const { requireSuperadmin } = await import('./demo.server');
+    const actor = await requireSuperadmin();
+    const m = await import('./promos.server');
+    if (data.action !== 'get') await m.changePromos(actor.id, data);
+    return m.promosView();
   });
 
 const input = z.discriminatedUnion('action', [

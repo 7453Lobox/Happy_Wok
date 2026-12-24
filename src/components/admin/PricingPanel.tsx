@@ -40,7 +40,9 @@ export function PricingPanel() {
   const [features, setFeatures] = useState<Record<string, string>>({});
   const [ask, setAsk] = useState<"save" | "reset" | null>(null);
   const load = (pr: Pricing) => { setP(pr); setFeatures(Object.fromEntries(pr.plans.map((x) => [x.id, x.features.join("\n")]))); };
-  useEffect(() => { if (q.data) load(q.data.pricing); }, [q.data]);
+  // Only when the prices change: saving a promotion refreshes the log and must not drop unsaved prices.
+  const saved = q.data?.pricing;
+  useEffect(() => { if (saved) load(saved); }, [saved]);
   const done = (r: Awaited<ReturnType<typeof call>>, msg: string) => {
     qc.setQueryData(PRICING_KEY, r); load(r.pricing);
     qc.invalidateQueries({ queryKey: ["billing"] }); qc.invalidateQueries({ queryKey: ["plan-admin"] });
@@ -156,8 +158,8 @@ export function PricingPanel() {
 
       <div className="flex flex-wrap gap-2">
         <button className="btn-fire sm" disabled={!changes.length || busy} onClick={() => setAsk("save")}>{save.isPending ? "Guardando…" : "Guardar precios"}</button>
-        {changes.length > 0 && <button className="btn-ghost" disabled={busy} onClick={() => load(q.data.pricing)}>Descartar cambios</button>}
-        <button className="btn-ghost" disabled={!q.data.custom || busy} onClick={() => setAsk("reset")}><RotateCcw size={15} /> Restaurar valores de fábrica</button>
+        {changes.length > 0 && <button className="btn-ghost sm" disabled={busy} onClick={() => load(q.data.pricing)}>Descartar cambios</button>}
+        <button className="btn-ghost sm" disabled={!q.data.custom || busy} onClick={() => setAsk("reset")}><RotateCcw size={15} /> Restaurar valores de fábrica</button>
       </div>
 
       <details className="rounded-xl border p-3">
@@ -165,7 +167,7 @@ export function PricingPanel() {
         {q.data.log.length === 0 ? <p className="mt-2 text-sm text-muted-foreground">Aún no hay cambios.</p> : (
           <ul className="mt-2 grid gap-2">
             {q.data.log.map((l) => {
-              const d = pricingDiff(l.before, l.after);
+              const d = [...pricingDiff(l.before, l.after), ...l.notes];
               return (
                 <li key={l.at} className="grid gap-0.5 border-b pb-2 text-sm last:border-0">
                   <b>{new Date(l.at).toLocaleString("es-CO", { dateStyle: "medium", timeStyle: "short" })} · {l.who || "SuperAdmin"}</b>

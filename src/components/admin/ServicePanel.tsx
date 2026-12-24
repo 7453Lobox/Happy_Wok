@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { ArrowLeft, CalendarDays, CircleDollarSign, Hourglass, PauseCircle, PlayCircle, ReceiptText, ShieldAlert, Wrench } from "lucide-react";
+import { ArrowLeft, CalendarDays, CircleDollarSign, Gift, Hourglass, PauseCircle, PlayCircle, ReceiptText, ShieldAlert, Wrench } from "lucide-react";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { ClosedPage } from "@/components/site/ClosedPage";
 import { fmt } from "@/data/menu";
@@ -29,6 +29,7 @@ export function ServicePanel({ onBack }: { onBack: () => void }) {
   const [kind, setKind] = useState<Kind>("month");
   const [method, setMethod] = useState<Method>("transferencia");
   const [token, setToken] = useState(uid);
+  const [withPromo, setWithPromo] = useState(true);
   const [reason, setReason] = useState(SUSPEND_REASONS[0]!), [todo, setTodo] = useState(SUSPEND_ACTION), [until, setUntil] = useState("");
   const [mt, setMt] = useState({ title: "", text: "" });
   const [password, setPassword] = useState(""), [phrase, setPhrase] = useState("");
@@ -41,8 +42,8 @@ export function ServicePanel({ onBack }: { onBack: () => void }) {
     mutationFn: (v: { data: Input; ok: string }) => call({ data: v.data }),
     onSuccess: (r, v) => {
       qc.setQueryData(["service-admin"], r);
-      for (const key of [siteQuery.queryKey, ["billing"], ["menu-rows"]]) void qc.invalidateQueries({ queryKey: key });
-      if (v.data.action === "pay") setToken(uid());
+      for (const key of [siteQuery.queryKey, ["billing"], ["menu-rows"], ["promos-admin"]]) void qc.invalidateQueries({ queryKey: key });
+      if (v.data.action === "pay" || v.data.action === "promo") setToken(uid());
       if (v.data.action === "close") { setPassword(""); setPhrase(""); }
       toast.success(v.ok);
     },
@@ -54,6 +55,8 @@ export function ServicePanel({ onBack }: { onBack: () => void }) {
 
   const s = d.service, open = s.state === "active" || s.state === "trial";
   const quote = d.quotes.find((x) => x.kind === kind) ?? d.quotes[0];
+  const promo = withPromo ? quote?.promo : undefined;
+  const toPay = promo?.amount ?? quote?.amount ?? 0;
   const left = daysLeft(d.sub.paid_until, new Date(`${today()}T12:00:00Z`));
   const nDays = Number(days), daysOk = Number.isInteger(nDays) && nDays >= 1 && nDays <= 365;
   const datesChanged = dates.startedAt !== d.sub.started_at || dates.paidUntil !== d.sub.paid_until || dates.cycleEnd !== d.sub.cycle_end;
@@ -84,10 +87,20 @@ export function ServicePanel({ onBack }: { onBack: () => void }) {
           </div>
           <label className="sa-field"><span>Método</span><select className="adm-field" value={method} onChange={(e) => setMethod(e.target.value as Method)}>{Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           {quote ? <>
-            <p><b className="text-xl">{fmt(quote.amount)}</b><br /><span className="text-sm text-muted-foreground">Cubre del {dayLabel(quote.from)} al {dayLabel(quote.to)}. El valor sale de «Planes y precios».</span></p>
-            <div><button className="btn-fire sm" disabled={busy} onClick={() => setAsk({ title: "¿Registrar el pago y activar?", text: `${quote.concept}: ${fmt(quote.amount)} por ${METHODS[method]}. ${quote.kind === "annual" ? "La renovación anual" : "La desactivación"} pasa al ${dayLabel(quote.to)}${open ? "" : " y los servicios se reactivan"}.`, label: "Registrar pago", data: { action: "pay", kind: quote.kind, method, amount: quote.amount, token }, ok: "Pago registrado y servicio activo" })}>Registrar pago y activar</button></div>
+            {quote.promo && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={withPromo} onChange={(e) => setWithPromo(e.target.checked)} /> Aplicar «{quote.promo.name}» ({quote.promo.percent} % de descuento)</label>}
+            <p><b className="text-xl">{fmt(toPay)}</b>{promo && <s className="ml-2 text-sm text-muted-foreground">{fmt(quote.amount)}</s>}<br /><span className="text-sm text-muted-foreground">Cubre del {dayLabel(quote.from)} al {dayLabel(quote.to)}. El valor sale de «Planes y precios».</span></p>
+            <div><button className="btn-fire sm" disabled={busy} onClick={() => setAsk({ title: "¿Registrar el pago y activar?", text: `${promo?.concept ?? quote.concept}: ${fmt(toPay)} por ${METHODS[method]}. ${quote.kind === "annual" ? "La renovación anual" : "La desactivación"} pasa al ${dayLabel(quote.to)}${open ? "" : " y los servicios se reactivan"}.`, label: "Registrar pago", data: { action: "pay", kind: quote.kind, method, amount: toPay, token, promo: promo?.id ?? "" }, ok: "Pago registrado y servicio activo" })}>Registrar pago y activar</button></div>
           </> : <p className="text-sm text-muted-foreground">El plan no tiene un valor para cobrar.</p>}
         </article>
+
+        {s.state !== "closed" && d.free.length > 0 && <article className="sa-card">
+          <h3><Gift size={19} /> Aplicar promoción</h3>
+          {d.free.map((f) => <div key={f.id} className="grid gap-2">
+            <p><b>{f.name}</b><br /><span className="text-sm">{f.benefit}. Cubre del <b>{dayLabel(f.from)}</b> al <b>{dayLabel(f.to)}</b>.</span></p>
+            <p className="text-xs text-muted-foreground">Disponible hasta el {dayLabel(f.until)}. {f.from > today() ? "Empieza cuando terminan los días ya pagados: revisa que esa fecha sea correcta en «Fechas»." : "Empieza hoy."}</p>
+            <div><button className="btn-fire sm" disabled={busy} onClick={() => setAsk({ title: `¿Aplicar «${f.name}»?`, text: `La desactivación pasa al ${dayLabel(f.to)}, el servicio queda Activo y en Pagos se registra un movimiento de $0. Solo se puede usar una vez.`, label: "Aplicar", data: { action: "promo", id: f.id, to: f.to, token }, ok: "Promoción aplicada" })}>Aplicar promoción</button></div>
+          </div>)}
+        </article>}
 
         <article className="sa-card">
           <h3><Hourglass size={19} /> Período de prueba</h3>

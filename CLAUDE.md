@@ -12,13 +12,13 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Carpeta: `/home/xatrix/web/happywok.xatrix.co/private/happy-wok`.
 - Base de datos: MariaDB 11.4, `xatrix_happytrix_db`.
 - Otros sitios en el mismo VPS: Cuadrados Burger :3000, Garden House :3001, menuyapp :3002, mjautopartes :3007.
-- Versión en producción: **v5.6** (desplegada el 24/12/2026 según el usuario, con los pasos del README). En GitHub (`main`) está la misma versión.
+- Versión en producción: **v5.6** (desplegada el 24/12/2026 según el usuario, con los pasos del README). La **v5.7** (promociones) está terminada en local, sin desplegar.
 
 ## Stack
 - TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
 - GSAP (animaciones de scroll: Parallax, Reveal, Pinned, Expand, Horizontal), zod, bcryptjs, jspdf, qrcode.
 - Réplica adaptada de "Cuadrados Burger".
-- Comandos: `npm install --legacy-peer-deps`, `npm run test` (154 pruebas en v5.6; 137 en v5.5; 122 en v5.4; 116 en v5.3; 109 en v5.2; 108 en v5.1; 69 en v3.2), `npm run build`, `npm run account`.
+- Comandos: `npm install --legacy-peer-deps`, `npm run test` (161 pruebas en v5.7; 154 en v5.6; 137 en v5.5; 122 en v5.4; 116 en v5.3; 109 en v5.2; 108 en v5.1; 69 en v3.2), `npm run build`, `npm run account`.
 - Conector de impresoras para Windows en `connector/` (se compila con `connector/build.sh`; genera `public/downloads/Conector-Impresoras-HappyWok.zip`, que sí va en git porque el panel lo ofrece).
 
 ## Funcionalidad
@@ -50,6 +50,7 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Legal (v5.6): textos y reglas en `src/lib/legal.ts` (seis páginas en `/legal/$doc`), textos editados, zona, tiempo y vigencia en `site_settings.legal`; la razón social, el NIT, el correo y la dirección de notificaciones salen solo de la marca (`Brand.legalName`, `nit`, `email`, `notify`). Son los datos del restaurante, nunca los de Xatrix. Pantalla `LegalPanel.tsx` (Super Admin → Legal, se puede apagar). Una línea cuyo dato falta no se muestra. `orders.privacy_version` guarda la versión de la política que aceptó el cliente; el servidor rechaza pedidos web sin esa autorización.
 - Cookies (v5.6): `src/lib/consent.ts`. Todo lo que se guarde en el navegador del cliente debe estar en `CONSENT_CATS` (la política lo lista) y, si no es necesario, escribirse solo si `allowed(...)`. Si se agrega analítica o publicidad: categoría nueva, subir `VERSION` y corregir el texto de la política, que hoy dice que no se usan.
 - Envío del pedido (v5.6): `src/lib/wa-handoff.ts`. En PC WhatsApp abre en otra pestaña; en celular abre la app. La tienda vuelve al inicio con el carrito vacío y muestra `OrderSent`.
+- Promociones (v5.7): reglas en `src/lib/promos.ts`, servidor en `promos.server.ts`, lista en `site_settings.promos` (aparte de `pricing`), pantalla `PromosPanel.tsx` y aplicación en `service.server.ts` (acción `promo`). Todo cobro de mensualidad debe calcularse con `promoPrice`, no con `periodAmount`. Una promoción cuenta como usada por `payments.promo_id`; al cliente también le cuenta un pago pendiente reciente.
 - Dirección del producto: el Super Admin se llevará a MenuyApp (multiempresa, proyecto aparte). Happy Wok es un restaurante personalizado, no una plantilla.
 
 ## Precios vigentes (valores de fábrica en `src/lib/billing.ts`; desde v5.1 el SuperAdmin los edita en «Planes y precios», guardados en `site_settings.pricing`, historial en `pricing_log`; servidor: `readPricing` en `billing.server.ts`)

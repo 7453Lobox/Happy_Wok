@@ -10,6 +10,7 @@ import { ModulesPanel } from "@/components/admin/pos/ModulesPanel";
 import { RoleLimitsPanel } from "@/components/admin/RoleLimitsPanel";
 import { EInvoiceSetup } from "@/components/admin/pos/EInvoiceSetup";
 import { PricingPanel } from "@/components/admin/PricingPanel";
+import { PromosPanel } from "@/components/admin/PromosPanel";
 import { BrandPanel } from "@/components/admin/BrandPanel";
 import { ContentPanel } from "@/components/admin/ContentPanel";
 import { LegalPanel } from "@/components/admin/LegalPanel";
@@ -112,7 +113,7 @@ export function SuperAdminPanel({ at, onGo }: { at: SectionId; onGo: (id: Sectio
       </div>
   );
   const content: Record<SectionId, ReactNode> = {
-    marca: <BrandPanel />, contenido: <ContentPanel />, legal: <LegalPanel onBrand={() => onGo("marca")} />, plan: <PlanModePanel />, precios: <PricingPanel />, cobros: <ProviderPanel />, modulos: <ModulesPanel />, factura: <EInvoiceSetup />, cuentas: <RoleLimitsPanel />,
+    marca: <BrandPanel />, contenido: <ContentPanel />, legal: <LegalPanel onBrand={() => onGo("marca")} />, plan: <PlanModePanel />, precios: <><PromosPanel /><PricingPanel /></>, cobros: <ProviderPanel />, modulos: <ModulesPanel />, factura: <EInvoiceSetup />, cuentas: <RoleLimitsPanel />,
     datos: <>
       {stats}
       <article className="sa-card">
