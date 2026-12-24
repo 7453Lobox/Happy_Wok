@@ -65,10 +65,10 @@ export const CART_TO_METHOD: Record<string, PayMethod> = { Efectivo: "efectivo",
 export const WAIT_MINUTES = 30;
 
 /** "HW-0142" from the running number. */
-export const orderCode = (n: number) => `HW-${String(n).padStart(4, "0")}`;
-/** Reads what the cashier types: "142", "0142", "hw142", "#HW-0142". */
+export const orderCode = (n: number, prefix = "HW") => `${prefix}-${String(n).padStart(4, "0")}`;
+/** Reads what the cashier types, with any prefix: "142", "0142", "hw142", "#HW-0142". */
 export function parseCode(input: string): number | null {
-  const m = input.trim().toUpperCase().replace(/\s+/g, "").match(/^#?(?:HW-?)?0*(\d{1,7})$/);
+  const m = input.trim().toUpperCase().replace(/\s+/g, "").match(/^#?(?:[A-Z]{1,4}-?)?0*(\d{1,7})$/);
   if (!m) return null;
   const n = Number(m[1]);
   return n > 0 ? n : null;

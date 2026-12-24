@@ -5,6 +5,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { appClient } from "@/lib/app-client";
 import { LoginForm } from "@/components/admin/LoginForm";
+import { LockedScreen } from "@/components/admin/LockedScreen";
+import type { LockInfo } from "@/lib/service";
 import { confirmPayment, getPaymentForReview } from "@/lib/billing.functions";
 import { fmt } from "@/data/menu";
 import { brandFrom } from "@/lib/brand";
@@ -24,13 +26,15 @@ export const Route = createFileRoute("/admin_/confirmar")({
 
 function Page() {
   const [state, setState] = useState<"loading" | "in" | "out">("loading");
+  const [lock, setLock] = useState<LockInfo | null>(null);
   useEffect(() => {
     appClient.auth.getUser().then(({ data }) => setState(data.user ? "in" : "out"));
     const { data: sub } = appClient.auth.onAuthStateChange((ev, s) => { if (ev === "SIGNED_IN" || ev === "SIGNED_OUT") setState(s ? "in" : "out"); });
     return () => sub.subscription.unsubscribe();
   }, []);
   if (state === "loading") return <main className="grid min-h-screen place-items-center text-muted-foreground">Cargando…</main>;
-  return state === "in" ? <Review /> : <LoginForm />;
+  if (lock) return <LockedScreen lock={lock} onBack={() => setLock(null)} />;
+  return state === "in" ? <Review /> : <LoginForm onLocked={setLock} />;
 }
 
 function Review() {

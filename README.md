@@ -19,6 +19,15 @@ Suscripción y Pagos funcionan igual que en Cuadrados. **`database/import.sql` c
 ### Fotos
 Solo hay 4 fotos reales (bowl con queso, ejecutivo con crocante, bowl con carne y fachada). Los platos sin foto usan ilustraciones de la marca por categoría. Sube las fotos reales desde **Editar menú → Editar → Subir foto**.
 
+## Novedades v5.5 · Contenido, Gestionar y QR de Instagram
+- **Contenido** (Super Admin): textos y fotos de la landing, título y descripción para Google, dominio y prefijo de los pedidos. Sin nada guardado se ve igual que antes. El DNS, el certificado y `APP_ORIGIN` se cambian aparte en el servidor.
+- **Gestionar** (Super Admin → Plan y sitio): período de prueba, fechas, registrar pago y activar (con efectivo y transferencia), suspender, página de mantenimiento y eliminar.
+- Suspender deja la web como Digital Esencial y bloquea el panel con un aviso del motivo y lo que falta para reactivar. Eliminar cierra web y panel sin borrar datos; se restaura desde el mismo lugar.
+- QR de Instagram al final de los comprobantes, configurable en Menú Digital QR.
+- La sugerencia de «Tu pedido» sale a los 2 segundos, al azar, y al tocarla lleva a su categoría en la carta.
+- El menú del Super Admin queda fijo a la izquierda, fuera de la ventana.
+- Base de datos: `payments.method` acepta `efectivo` y `transferencia`.
+
 ## Novedades v5.4 · Super Admin «Cobros y contacto»
 - Nueva sección en Comercial: nombre y WhatsApp del proveedor (quien cobra la suscripción) y cuentas de Nequi, Bancolombia y Daviplata con titular. Cada método se puede ocultar en Pagos; el servidor rechaza los ocultos.
 - Se usa en Suscripción, Pagos, los avisos de pago por WhatsApp y el comprobante PDF. Pide confirmar mostrando lo que cambia.
@@ -29,7 +38,7 @@ Solo hay 4 fotos reales (bowl con queso, ejecutivo con crocante, bowl con carne 
 - Super Admin con menú lateral por grupos (Restaurante, Comercial, Sistema); en celular y tableta se abre como cajón. Cambiar de sección no pierde lo que se estaba editando.
 - Nueva sección **Marca**: nombre, eslogan, frase, especialidad, logo, colores, dirección, mapa, WhatsApp de pedidos, redes, días y horas. Se aplica a la web, títulos para Google, icono de la pestaña, panel, QR, tickets y mensajes de WhatsApp.
 - Se guarda en `site_settings` (`brand`, `brand_logo`); no hay tablas nuevas. Sin nada guardado se ve igual que antes.
-- Siguen en el código: textos y fotos de la landing, el dominio y el prefijo `HW` de los pedidos.
+- Los textos y fotos de la landing, el dominio y el prefijo de los pedidos se editan desde la v5.5 en Contenido.
 
 ## Novedades v5.2 · Planes y precios definidos
 - Módulos al mes: Caja $43.300, Pantalla de cocina $36.700, Mesero $32.900 y Domicilios $27.100 (separados suman $140.000). Paquete Restaurante Completo: **$89.900**. Pro con el paquete: $159.900/mes.
@@ -148,25 +157,26 @@ Todo se activa por restaurante en **Super Admin → Módulos contratados**. Sin 
 - **Planes nuevos:** Digital Esencial $1.150.000/año · Pro Autogestionable $1.500.000/año + $90.000/mes · Multi-Sedes $2.150.000/año + $650.000 y $90.000/mes por sede adicional. Pro y Multi incluyen la landing principal.
 - Las imágenes hiperrealistas de categorías, platos y el paso 01 se agregan cuando estén generadas (prompts en el documento compartido).
 
-## Actualizar el VPS a v5.4 (sin tocar nginx ni otros sitios)
+## Actualizar el VPS a v5.5 (sin tocar nginx ni otros sitios)
 La app sigue en el puerto 3005 con la plantilla `node-3005`. No cambies nginx ni uses `fuser`.
 Sube el ZIP a `/root/` y ejecuta los pasos por consola. Cada comprobación se detiene si algo no quedó bien: no sigas si una falla.
 
 ```bash
 # 1) Descomprimir en una carpeta temporal y comprobar que es la versión nueva
 rm -rf /root/happywok-new && mkdir -p /root/happywok-new
-unzip -q -o /root/happy-wok-hestia_v5.4.zip -d /root/happywok-new
-ls /root/happywok-new/happy-wok/src/components/admin/ProviderPanel.tsx   # si no existe, el ZIP no es el correcto
+unzip -q -o /root/happy-wok-hestia_v5.5.zip -d /root/happywok-new
+ls /root/happywok-new/happy-wok/src/components/admin/ServicePanel.tsx   # si no existe, el ZIP no es el correcto
 
 # 2) Copiar sobre la app y comprobar la copia
 cd /home/xatrix/web/happywok.xatrix.co/private/happy-wok    # siempre volver a entrar
-cp -a .env /root/happywok-env-antes-v5.4                     # copia de tu configuración
+cp -a .env /root/happywok-env-antes-v5.5                     # copia de tu configuración
 cp -a /root/happywok-new/happy-wok/. .
-grep -c "readProvider" src/lib/billing.functions.ts         # debe ser mayor que 0; si no, los archivos no se copiaron
+grep -c "lockFor" src/lib/pos.server.ts                     # debe ser mayor que 0; si no, los archivos no se copiaron
 
 # 3) Respaldo, base de datos, dependencias, pruebas y compilación
-mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v5.4.sql && ls -lh /root/happywok-antes-v5.4.sql   # no debe pesar 0
+mariadb-dump xatrix_happytrix_db > /root/happywok-antes-v5.5.sql && ls -lh /root/happywok-antes-v5.5.sql   # no debe pesar 0
 mariadb xatrix_happytrix_db < database/update.sql
+mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM payments LIKE 'method'"    # debe incluir 'efectivo'
 mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM user_roles LIKE 'role'"   # debe incluir 'mesero'
 mariadb xatrix_happytrix_db -e "SHOW COLUMNS FROM accounts LIKE 'display_name'; SHOW TABLES LIKE 'kitchen_alerts'; SHOW TABLES LIKE 'einvoices'; SHOW TABLES LIKE 'pricing_log'"   # deben aparecer los cuatro
 grep -q '^FE_SECRET_KEY=.\{32,\}' .env || printf '\nFE_SECRET_KEY=%s\n' "$(openssl rand -hex 32)" >> .env   # solo la crea si falta; no la cambies después

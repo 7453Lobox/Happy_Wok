@@ -11,9 +11,10 @@ export const getMenuRows=createServerFn({method:'GET'}).handler(async():Promise<
   let siteMode:SiteMode='full';
   try{
     const { database, rows } = await import('./db.server');
-    const { normalizeMode } = await import('./billing');
+    const { effectiveMode } = await import('./service');
+    const { readService } = await import('./site.server');
     const [s]=await rows<{plan:string;site_mode:string|null}>(database(),'SELECT plan,site_mode FROM subscriptions WHERE id=1');
-    if(s) siteMode=normalizeMode(s.plan,s.site_mode);
+    if(s) siteMode=effectiveMode(await readService(),s.plan,s.site_mode);
   }catch{ /* before update.sql runs, keep the full site */ }
   const { publicPos } = await import('./pos.server');
   return {rows:result.rows,stock:result.stock,siteMode,pos:await publicPos()};

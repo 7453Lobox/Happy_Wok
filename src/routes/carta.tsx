@@ -5,7 +5,9 @@ import { Clock3, MapPin, MessageCircle } from "lucide-react";
 import { MENU as BASE_MENU, type Category, type MenuItem } from "@/data/menu";
 import { publicMenu } from "@/lib/menu-merge";
 import { menuRowsQuery } from "@/lib/menu-query";
-import { brandFrom, brandInfo } from "@/lib/brand";
+import { brandFrom } from "@/lib/brand";
+import { fillText, siteUrl } from "@/lib/content";
+import { siteFrom } from "@/lib/site-context";
 import { useBrand } from "@/lib/brand-context";
 import { CartProvider } from "@/lib/cart";
 import { playClickSound } from "@/lib/sfx";
@@ -13,8 +15,6 @@ import { Carta } from "@/components/site/Carta";
 import { ItemSheet } from "@/components/site/ItemSheet";
 import { CartDrawer } from "@/components/site/CartDrawer";
 import { FloatCart, SiteFooter, Topbar } from "@/components/site/SiteChrome";
-
-const SITE = "https://happywok.xatrix.co/carta";
 
 export const Route = createFileRoute("/carta")({
   loader: async ({ context }) => {
@@ -24,11 +24,11 @@ export const Route = createFileRoute("/carta")({
     return d;
   },
   head: ({ matches }) => {
-    const b = brandFrom(matches);
+    const b = brandFrom(matches), { content: c } = siteFrom(matches), SITE = siteUrl(c, "carta");
     return {
     meta: [
-      { title: `Carta · ${brandInfo(b).title}` },
-      { name: "description", content: `Carta completa de ${b.name}: entradas, 13 arroces al wok en tamaño Medio o Grande, ejecutivos, chop suey, espaguetis, asados, sopas, menú infantil y bebidas. Pide por WhatsApp.` },
+      { title: fillText(c.texts.seoMenuTitle, b) },
+      { name: "description", content: fillText(c.texts.seoMenuText, b) },
       { property: "og:title", content: `Carta de ${b.name}` },
       { property: "og:description", content: "Mira la carta completa y arma tu pedido por WhatsApp." },
       { property: "og:type", content: "website" },

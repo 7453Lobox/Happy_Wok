@@ -102,7 +102,7 @@ describe("Fase 3 · comprobante impreso", () => {
     expect(laid.map((l) => l.text.trim()).join("")).toContain(fe.cufe);
     expect(text).toContain("SIN VALIDEZ FISCAL");
     expect(text).not.toContain("no es una factura electrónica");
-    expect(laid.filter((l) => l.qr).map((l) => l.qr)).toEqual([fe.qr]);
+    expect(laid.filter((l) => l.qr && !l.icon).map((l) => l.qr)).toEqual([fe.qr]);
     for (const w of [48, 32]) for (const l of layout(receiptTicket(order, receipt, DEFAULT_POS), w)) expect(l.text.length).toBeLessThanOrEqual(l.big ? w / 2 : w);
   });
   it("QR goes as a native ESC/POS QR and as an SVG in the browser", () => {

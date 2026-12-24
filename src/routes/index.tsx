@@ -16,6 +16,8 @@ import {
 } from "@/data/menu";
 import { brandFrom, brandInfo, brandLogoUrl, sloganLines, type Brand } from "@/lib/brand";
 import { useBrand } from "@/lib/brand-context";
+import { fillText, listText, photoUrl, siteUrl, type SiteContent } from "@/lib/content";
+import { siteFrom, useSiteContent } from "@/lib/site-context";
 import { CartProvider, useCart } from "@/lib/cart";
 import { Reveal } from "@/components/site/Reveal";
 import { ItemSheet } from "@/components/site/ItemSheet";
@@ -26,11 +28,9 @@ import { FloatCart, SiteFooter, Topbar } from "@/components/site/SiteChrome";
 import { useScrollFx } from "@/lib/scroll-fx";
 
 
-const SITE = "https://happywok.xatrix.co/";
-
 const DAY_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const jsonLd = (b: Brand) => {
-  const info = brandInfo(b);
+const jsonLd = (b: Brand, c: SiteContent) => {
+  const info = brandInfo(b), SITE = siteUrl(c);
   return {
     "@context": "https://schema.org",
     "@type": "Restaurant",
@@ -56,11 +56,11 @@ export const Route = createFileRoute("/")({
     return d;
   },
   head: ({ matches }) => {
-    const b = brandFrom(matches), info = brandInfo(b);
+    const b = brandFrom(matches), { content: c } = siteFrom(matches), SITE = siteUrl(c);
     return {
     meta: [
-      { title: info.title },
-      { name: "description", content: `Arroces al wok en tamaño Medio o Grande, ejecutivos, chop suey, asados y sopas. ${b.address}, ${b.city}. Pide por WhatsApp al ${info.phone}.` },
+      { title: fillText(c.texts.seoTitle, b) },
+      { name: "description", content: fillText(c.texts.seoText, b) },
       { property: "og:title", content: `${b.name} · "${b.slogan}"` },
       { property: "og:description", content: `Mira la carta de ${b.name} y haz tu pedido por WhatsApp.` },
       { property: "og:type", content: "website" },
@@ -68,7 +68,7 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
     links: [{ rel: "canonical", href: SITE }],
-    scripts: [{ type: "application/ld+json", children: JSON.stringify(jsonLd(b)).replace(/</g, "\\u003c") }],
+    scripts: [{ type: "application/ld+json", children: JSON.stringify(jsonLd(b, c)).replace(/</g, "\\u003c") }],
     };
   },
   component: Page,
@@ -138,6 +138,7 @@ function Smile() {
 function Hero({ ordering }: { ordering: boolean }) {
   const { name, slogan, address, city, logoSrc, info } = useBrand();
   const lines = sloganLines(slogan);
+  const { content, t, rich } = useSiteContent();
   return (
     <header className="hw-hero pattern" id="top" data-parallax>
       <span className="ing ing-cheese a" data-speed="0.55" aria-hidden />
@@ -154,7 +155,7 @@ function Hero({ ordering }: { ordering: boolean }) {
             {lines.slice(0, -1).map((l) => <span key={l} className="ln"><span>{l}</span></span>)}
             <span className="ln ln-smile"><span className="red">{lines.at(-1)}<Smile /></span></span>
           </h1>
-          <p className="hw-lead">Especialistas en <b>arroces al wok</b> y <b>asados</b>. Porciones generosas, fuego alto y el sabor costeño de siempre, en el local o a domicilio.</p>
+          <p className="hw-lead">{rich("heroLead")}</p>
           <div className="hw-ctas">
             {ordering
               ? <Link to="/carta" className="btn-fire">Ver la carta <ArrowRight size={17} /></Link>
@@ -162,21 +163,21 @@ function Hero({ ordering }: { ordering: boolean }) {
             <a href={info.wa()} target="_blank" rel="noopener noreferrer" className="btn-ghost"><MessageCircle size={17} /> {info.phone}</a>
           </div>
           <dl className="hw-stats">
-            <div><dt>13</dt><dd>arroces al wok</dd></div>
+            <div><dt>{t("stat1Title")}</dt><dd>{t("stat1Text")}</dd></div>
             <div><dt>{info.hoursShort}</dt><dd>{info.days.toLowerCase()}</dd></div>
-            <div><dt>Medio · Grande</dt><dd>para ti o para compartir</dd></div>
+            <div><dt>{t("stat3Title")}</dt><dd>{t("stat3Text")}</dd></div>
           </dl>
         </div>
         <div className="hw-plate-wrap" data-speed="-0.08">
           <div className="hw-plate">
             <svg className="hw-plate-text" viewBox="0 0 652 652" aria-hidden>
               <defs><path id="hw-circle" d="M326,326 m-300,0 a300,300 0 1,1 600,0 a300,300 0 1,1 -600,0" /></defs>
-              <text><textPath href="#hw-circle">{`ARROCES AL WOK ✦ ASADOS ✦ CHOP SUEY ✦ DOMICILIOS ✦ ${slogan.toUpperCase()} ✦ `}</textPath></text>
+              <text><textPath href="#hw-circle">{[...listText(t("plateWords")), slogan].map((w) => `${w.toUpperCase()} ✦ `).join("")}</textPath></text>
             </svg>
             <div className="ring r1" /><div className="ring r2" />
-            <div className="hw-plate-photo"><img src={fotoQueso} alt={`Arroz al wok con cubos de queso frito de ${name}`} /></div>
+            <div className="hw-plate-photo"><img src={photoUrl(content, "hero", fotoQueso)} alt={content.photos.hero ? `Plato de ${name}` : `Arroz al wok con cubos de queso frito de ${name}`} /></div>
             <img className="hw-plate-logo" src={logoSrc} alt="" aria-hidden width={150} height={150} />
-            <div className="hw-badge"><small>Ejecutivos</small><b>$22.000</b><small>con gaseosa</small></div>
+            <div className="hw-badge"><small>{t("badgeTop")}</small><b>{t("badgeMain")}</b><small>{t("badgeBottom")}</small></div>
           </div>
         </div>
       </div>
@@ -185,8 +186,8 @@ function Hero({ ordering }: { ordering: boolean }) {
 }
 
 function Marquee() {
-  const { info } = useBrand();
-  const words = ["Arroces al wok", "Asados", "Chop Suey", "Ejecutivos $22.000", `Domicilios ${info.phone}`];
+  const { t } = useSiteContent();
+  const words = listText(t("marquee"));
   return (
     // The clip keeps the tilted strip from making the page wider than the phone screen.
     <div className="hw-marq-clip" aria-hidden>
@@ -202,28 +203,26 @@ function Marquee() {
 }
 
 /* ---------------- PINNED · steps ---------------- */
-const STEPS = [
-  { n: "01", t: "Fuego alto", d: "El wok se calienta al máximo para sellar cada grano y darle ese toque ahumado.", img: fotoFuego as string | null },
-  { n: "02", t: "Salteado al momento", d: "Chorizo artesanal, pollo, cerdo, plátano maduro y la salsa de la casa, todo junto en el wok.", img: fotoCombo },
-  { n: "03", t: "Servido generoso", d: "Medio para ti, Grande para compartir. Siempre bien cargado.", img: fotoQueso },
-];
+const STEPS = (["step1", "step2", "step3"] as const);
+const STEP_PHOTO = { step1: fotoFuego as string, step2: fotoCombo, step3: fotoQueso };
 
 function Steps() {
-  const { name } = useBrand();
+  const { content, t, rich } = useSiteContent();
+  const steps = STEPS.map((k, i) => ({ n: `0${i + 1}`, t: t(`${k}Title`), d: t(`${k}Text`), img: photoUrl(content, k, STEP_PHOTO[k]) }));
   return (
-    <section className="hw-steps" data-steps data-count={STEPS.length} data-step="0" aria-labelledby="steps-title">
+    <section className="hw-steps" data-steps data-count={steps.length} data-step="0" aria-labelledby="steps-title">
       <div className="hw-wrap hw-steps-grid">
         <div>
-          <Reveal><span className="eyebrow">Así nace un {name}</span></Reveal>
-          <Reveal delay={80}><h2 className="hw-h2" id="steps-title">Fuego alto,<br />sabor de casa.</h2></Reveal>
+          <Reveal><span className="eyebrow">{t("stepsEyebrow")}</span></Reveal>
+          <Reveal delay={80}><h2 className="hw-h2" id="steps-title">{rich("stepsTitle")}</h2></Reveal>
           <ol className="hw-step-list">
-            {STEPS.map((s, i) => (
+            {steps.map((s, i) => (
               <li key={s.n} className="hw-step" data-i={i}>
                 <b>{s.n}</b>
                 <div>
                   <h3>{s.t}</h3>
                   <p>{s.d}</p>
-                  <div className="hw-step-photo-m">{s.img ? <img src={s.img} alt="" loading="lazy" /> : <FlameArt />}</div>
+                  <div className="hw-step-photo-m"><img src={s.img} alt="" loading="lazy" /></div>
                 </div>
               </li>
             ))}
@@ -231,9 +230,9 @@ function Steps() {
           <div className="hw-step-progress" aria-hidden><i /></div>
         </div>
         <div className="hw-stage" aria-hidden>
-          {STEPS.map((s, i) => (
+          {steps.map((s, i) => (
             <div key={s.n} className="hw-stage-slide" data-i={i}>
-              {s.img ? <img src={s.img} alt="" loading="lazy" /> : <FlameArt />}
+              <img src={s.img} alt="" loading="lazy" />
               <div className="hw-stage-cap"><span>{s.n}</span><h3>{s.t}</h3></div>
             </div>
           ))}
@@ -243,32 +242,18 @@ function Steps() {
   );
 }
 
-function FlameArt() {
-  return (
-    <div className="flame-art">
-      <svg viewBox="0 0 400 300" aria-hidden>
-        <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M90 150h220a110 80 0 0 1-220 0z" stroke="#FAF6EF" strokeWidth="9" />
-          <path d="M310 154l66-34" stroke="#FAF6EF" strokeWidth="9" />
-          <path d="M150 262c-10-26 14-30 6-52 22 14 24 32 18 46M200 270c-14-34 18-42 6-74 30 20 34 46 24 66M252 262c-8-22 12-26 6-44 18 12 20 28 14 40" stroke="#D4A017" strokeWidth="8" />
-          <path d="M160 120c-14-18 14-24 0-46M200 116c-14-18 14-24 0-46M240 120c-14-18 14-24 0-46" stroke="#FAF6EF" strokeOpacity=".55" strokeWidth="7" />
-        </g>
-      </svg>
-    </div>
-  );
-}
-
 /* ---------------- EXPAND ---------------- */
 function Expand({ onOrder }: { onOrder: () => void }) {
+  const { content, t, rich } = useSiteContent();
   return (
     <section className="hw-expand" aria-labelledby="expand-title">
       <div className="hw-expand-frame" data-expand>
-        <img data-expand-img src={fotoBowl} alt="Bowl de arroz al wok con carne, queso frito y plátano maduro" loading="lazy" />
+        <img data-expand-img src={photoUrl(content, "expand", fotoBowl)} alt={content.photos.expand ? "" : "Bowl de arroz al wok con carne, queso frito y plátano maduro"} loading="lazy" />
         <div className="hw-expand-txt">
-          <span className="eyebrow gold">Para compartir</span>
-          <h2 id="expand-title">Porciones que<br />se <em>comparten.</em></h2>
-          <p>Arroces bien cargados de carne, queso frito y plátano maduro, salteados al momento. En tamaño Grande alcanzan para toda la mesa.</p>
-          <button className="btn-fire" onClick={onOrder}>Ver arroces al wok <ArrowRight size={17} /></button>
+          <span className="eyebrow gold">{t("expandEyebrow")}</span>
+          <h2 id="expand-title">{rich("expandTitle")}</h2>
+          <p>{rich("expandText")}</p>
+          <button className="btn-fire" onClick={onOrder}>{t("expandButton")} <ArrowRight size={17} /></button>
         </div>
       </div>
     </section>
@@ -279,12 +264,13 @@ function Expand({ onOrder }: { onOrder: () => void }) {
 const ART = ["red", "gold", "ink"] as const;
 
 function RiceRail({ cat, onOpen, ordering }: { cat: Category; onOpen: (c: Category, i: MenuItem, s?: Size) => void; ordering: boolean }) {
+  const { t } = useSiteContent();
   return (
     <section className="hw-rail" id="arroces" data-rail aria-labelledby="rail-title">
       <div className="hw-wrap hw-rail-head">
         <div>
-          <span className="eyebrow gold">La especialidad</span>
-          <h2 className="hw-h2" id="rail-title">Arroz Happy al Wok</h2>
+          <span className="eyebrow gold">{t("railEyebrow")}</span>
+          <h2 className="hw-h2" id="rail-title">{t("railTitle")}</h2>
           <p className="hw-rail-sub">{cat.items.length} arroces · elige Medio o Grande</p>
         </div>
         <div className="hw-rail-hint" aria-hidden><span data-rail-count>01</span> / {String(cat.items.length).padStart(2, "0")}<i><b data-rail-bar /></i></div>
@@ -333,6 +319,7 @@ function WokIcon() {
 
 /* ---------------- EJECUTIVOS · reveal + inline configurator ---------------- */
 function Ejecutivos({ cat, onOpen, ordering }: { cat: Category; onOpen: (c: Category, i: MenuItem) => void; ordering: boolean }) {
+  const { t, rich } = useSiteContent();
   const exec = cat.items.find((i) => i.id === "ejecutivos-ejecutivo-happy-de-la-casa");
   const personal = cat.items.find((i) => i.id === "ejecutivos-personal-happy-de-la-casa");
   const valenciana = cat.items.find((i) => i.id === "ejecutivos-valenciana-personal");
@@ -340,8 +327,8 @@ function Ejecutivos({ cat, onOpen, ordering }: { cat: Category; onOpen: (c: Cate
   return (
     <section className="hw-sec" id="ejecutivos" aria-labelledby="exec-title">
       <div className="hw-wrap">
-        <Reveal><span className="eyebrow">Almuerzo resuelto</span></Reveal>
-        <Reveal delay={80}><h2 className="hw-h2" id="exec-title">Arma tu ejecutivo.</h2></Reveal>
+        <Reveal><span className="eyebrow">{t("execEyebrow")}</span></Reveal>
+        <Reveal delay={80}><h2 className="hw-h2" id="exec-title">{rich("execTitle")}</h2></Reveal>
         <div className="hw-exec">
           {exec && <Reveal kind="card"><ComboCard item={exec} withSide tone="red" ordering={ordering} /></Reveal>}
           {personal && (
@@ -417,14 +404,15 @@ function ComboCard({ item, withSide = false, tone, ordering, children }: { item:
 /* ---------------- VISIT ---------------- */
 function Visit() {
   const { name, address, city, region, instagram, info } = useBrand();
+  const { content, t, rich } = useSiteContent();
   return (
     <section className="hw-sec hw-visit" id="visitanos" aria-labelledby="visit-title">
       <div className="hw-wrap">
-        <Reveal><span className="eyebrow">Visítanos</span></Reveal>
-        <Reveal delay={80}><h2 className="hw-h2" id="visit-title">Te esperamos en {city}.</h2></Reveal>
+        <Reveal><span className="eyebrow">{t("visitEyebrow")}</span></Reveal>
+        <Reveal delay={80}><h2 className="hw-h2" id="visit-title">{rich("visitTitle")}</h2></Reveal>
         <div className="hw-visit-grid">
           <Reveal kind="photo" className="hw-facade">
-            <img data-drift src={fotoFachada} alt={`Fachada de ${name} en ${address}, ${city}`} loading="lazy" />
+            <img data-drift src={photoUrl(content, "facade", fotoFachada)} alt={`Fachada de ${name} en ${address}, ${city}`} loading="lazy" />
           </Reveal>
           <Reveal kind="card" delay={120} className="hw-info">
             <ul>

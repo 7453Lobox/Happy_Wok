@@ -55,9 +55,14 @@ export const access = createServerFn({ method: 'POST' })
     await conn.execute('UPDATE accounts SET session_version=session_version+1 WHERE id=?',[id]);
     await conn.execute('DELETE FROM sessions WHERE user_id=?',[id]);
   };
-  if (data.action === 'me') return { user: actor ? { id: actor.id, email: actor.email, name: actor.display_name ?? '' } : null, role: actor?.role ?? null };
+  const { lockFor } = await import('./site.server');
+  const { LOCKED_MSG } = await import('./service');
+  // Service suspended or closed (Super Admin → Gestionar): the team keeps its accounts but cannot use the panel.
+  const locked = actor ? await lockFor(actor.role) : null;
+  if (data.action === 'me') return { user: actor ? { id: actor.id, email: actor.email, name: actor.display_name ?? '' } : null, role: actor && !locked ? actor.role : null, locked };
   if (data.action === 'publicMenu' || data.action === 'adminMenu') {
     if (data.action === 'adminMenu' && !actor) throw new Error('Inicia sesión');
+    if (data.action === 'adminMenu' && locked) throw new Error(LOCKED_MSG);
     // Include hidden overrides so bundled base dishes cannot reappear as visible; costs stay admin-only.
     const list = await rows<MenuRow>(db, `SELECT ${data.action === 'adminMenu' ? fields : publicFields} FROM menu_items`);
     const stock = await rows<{item_id:string; sold_out:boolean}>(db,'SELECT item_id,sold_out FROM menu_stock');
@@ -67,7 +72,7 @@ export const access = createServerFn({ method: 'POST' })
     return { rows: safeList, stock: Object.fromEntries(stock.map(s => [s.item_id, !!s.sold_out])) };
   }
   if (data.action === 'getQrLogo') {
-    if (!actor || !canEditMenu(actor.role)) throw new Error('Sin permiso');
+    if (!actor || locked || !canEditMenu(actor.role)) throw new Error('Sin permiso');
     const [r] = await rows<{value:string|null}>(db,"SELECT value FROM site_settings WHERE `key`='qr_logo'");
     return { value: r?.value ?? null };
   }
@@ -77,6 +82,9 @@ export const access = createServerFn({ method: 'POST' })
     // Dummy hash keeps absent-account checks close to the normal password path.
     const valid = await bcrypt.compare(d.password,u?.password_hash ?? '$2b$12$C6UzMDM.H6dfI/f/IKcEe.9W9V7jqO4XJQ/bYLJuSyPo1cUjeWSGS');
     if (!u || !u.password_hash || !valid) throw new Error('Correo o contraseña incorrectos');
+    // The reason is only shown to someone with a valid account, and no session is opened.
+    const lock = await lockFor(u.role);
+    if (lock) return { ok: false, locked: lock };
     await db.execute('UPDATE accounts SET last_sign_in=UTC_TIMESTAMP() WHERE id=?',[u.id]);
     await issueSession(u); return {ok:true};
   }
@@ -116,6 +124,7 @@ export const access = createServerFn({ method: 'POST' })
     } catch(e) {await conn.rollback(); throw e;} finally {conn.release();}
   }
   if (!actor) throw new Error('Inicia sesión');
+  if (locked) throw new Error(LOCKED_MSG);
   if (data.action === 'setMyName') {
     const d = z.object({name:personName}).parse(p);
     await db.execute('UPDATE accounts SET display_name=? WHERE id=?',[d.name,actor.id]);

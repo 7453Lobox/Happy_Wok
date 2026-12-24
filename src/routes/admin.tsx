@@ -22,7 +22,9 @@ import { QrPanel } from "@/components/admin/QrPanel";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { PaymentsPanel, SubscriptionPanel } from "@/components/admin/BillingPanels";
 import { DashboardPanel } from "@/components/admin/DashboardPanel";
-import { SuperAdminPanel } from "@/components/admin/SuperAdminPanel";
+import { SuperAdminMenu, SuperAdminPanel, useSaSection } from "@/components/admin/SuperAdminPanel";
+import { LockedScreen } from "@/components/admin/LockedScreen";
+import type { LockInfo } from "@/lib/service";
 import { MENU, fmt } from "@/data/menu";
 import { allItems, toRow, type AdminItem, type MenuRow, type Stock } from "@/lib/menu-merge";
 
@@ -44,13 +46,21 @@ export const Route = createFileRoute("/admin")({
 
 function AdminGate() {
   const [state, setState] = useState<"loading" | "in" | "out">("loading");
+  const [lock, setLock] = useState<LockInfo | null>(null);
   useEffect(() => {
-    appClient.auth.getUser().then(({ data }) => setState(data.user ? "in" : "out"));
+    appClient.auth.getUser().then(({ data }) => { setLock(data.locked); setState(data.user ? "in" : "out"); }).catch(() => setState("out"));
     const { data: sub } = appClient.auth.onAuthStateChange((ev, session) => { if (ev === "SIGNED_IN" || ev === "SIGNED_OUT") setState(session ? "in" : "out"); });
     return () => sub.subscription.unsubscribe();
   }, []);
+  useEffect(() => {
+    if (state !== "in") return;
+    // Suspended or reactivated while the panel is open: it closes or comes back by itself.
+    const t = setInterval(() => { appClient.auth.getUser().then(({ data }) => { if (data.user) setLock(data.locked); }).catch(() => {}); }, 60_000);
+    return () => clearInterval(t);
+  }, [state]);
   if (state === "loading") return <main className="min-h-screen grid place-items-center text-muted-foreground">Cargando…</main>;
-  return state === "in" ? <Admin /> : <LoginForm />;
+  if (lock) return <LockedScreen lock={lock} onBack={() => { setLock(null); setState("out"); void appClient.auth.signOut(); }} />;
+  return state === "in" ? <Admin /> : <LoginForm onLocked={setLock} />;
 }
 
 type Theme = "happy" | "dark" | "light";
@@ -147,6 +157,10 @@ function Admin() {
     const b = nav?.querySelector<HTMLElement>(`button[data-id="${shown}"]`);
     if (nav && b) nav.scrollTo({ left: b.offsetLeft - nav.clientWidth / 2 + b.clientWidth / 2, behavior: "smooth" });
   }, [shown]);
+  const [saAt, setSaAt] = useSaSection();
+  const [saFolded, setSaFolded] = useState(() => { try { return localStorage.getItem("hw-sa-folded") === "1"; } catch { return false; } });
+  const foldSa = (v: boolean) => { setSaFolded(v); try { localStorage.setItem("hw-sa-folded", v ? "1" : "0"); } catch { /* ignore */ } };
+  const isSa = r === "superadmin";
   const posQ = usePosSettings(!!r);
   const mods = posQ.data?.modules;
   const screenOn = !!mods?.cocina && !!posQ.data?.pos.kitchenScreen;
@@ -163,7 +177,6 @@ function Admin() {
     ...(mods?.caja && editor ? [["ajustes", "Ajustes de caja"]] : []),
     ["me", "Mi cuenta"],
     ...(editor ? [["sub", "Suscripción"], ["pay", "Pagos"]] : []),
-    ...(r === "superadmin" ? [["super", "Super Admin"]] : []),
   ] as const) as readonly (readonly [string, string])[];
   // Land on the first tab this role can use (riders on their deliveries, kitchen on the board, cashiers on the till).
   const landed = useRef(false);
@@ -171,7 +184,7 @@ function Admin() {
     if (!r || posQ.isLoading) return;
     const keys = tabs.map(([k]) => k);
     const preferred = r === "mesero" ? "mesas" : r === "domiciliario" ? "entregas" : r === "cocina" ? "cocina" : r === "caja" || r === "staff" ? "caja" : "dashboard";
-    if (!landed.current || !keys.includes(tab)) setTab((keys.includes(preferred) ? preferred : keys[0]) as typeof tab);
+    if (!landed.current || (!keys.includes(tab) && !(tab === "super" && r === "superadmin"))) setTab((keys.includes(preferred) ? preferred : keys[0]) as typeof tab);
     landed.current = true;
   }, [r, posQ.isLoading, tabs.map(([k]) => k).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const catName = (id: string) => MENU.find((c) => c.id === id)?.name ?? id;
@@ -190,7 +203,7 @@ function Admin() {
   }
 
   return (
-    <div className={`adm min-h-screen ${mode === "clasico" ? "adm-clasico" : ""}`}>
+    <div className={`adm min-h-screen ${mode === "clasico" ? "adm-clasico" : ""} ${isSa ? `has-sa ${saFolded ? "sa-folded" : ""}` : ""}`}>
       <header ref={headRef} className="sticky top-0 z-30 border-b bg-[var(--glass)] backdrop-blur-md">
         <div className="adm-head mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3">
           <Link to="/" title="Ver la carta"><img src={logoSrc} alt={name} className="h-14 w-14 object-contain" /></Link>
@@ -224,8 +237,9 @@ function Admin() {
 
       <ConfirmDialog open={!!toRemove} title="¿Eliminar este plato?" text={toRemove ? `"${toRemove.name}" dejará de aparecer en la carta.` : ""}
         onCancel={() => setToRemove(null)} onConfirm={() => { if (toRemove) del.mutate(toRemove); setToRemove(null); }} />
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        {tab !== "dashboard" && <h2 className="mb-2 text-xl text-[var(--amber)] sm:hidden">{tabs.find(([k]) => k === tab)?.[1]}</h2>}
+      {isSa && <SuperAdminMenu at={tab === "super" ? saAt : null} folded={saFolded} onFold={foldSa} onGo={(id) => { setSaAt(id); setTab("super"); window.scrollTo({ top: 0, behavior: "instant" }); }} />}
+      <main className="adm-main mx-auto max-w-6xl px-4 py-6">
+        {tab !== "dashboard" && tab !== "super" && <h2 className="mb-2 text-xl text-[var(--amber)] sm:hidden">{tabs.find(([k]) => k === tab)?.[1]}</h2>}
         <div className="adm-tabs hidden flex-wrap gap-1 sm:flex">
           {tabs.map(([k, label]) => (
             <button key={k} onClick={() => setTab(k as typeof tab)} className={`inline-flex items-center gap-2 rounded-t-xl px-5 py-2.5 font-semibold ${tab === k ? "bg-primary text-primary-foreground" : "bg-[var(--card2)] text-muted-foreground"}`} style={{ fontFamily: "var(--font-head)" }}>
@@ -241,7 +255,7 @@ function Admin() {
         {tab === "dashboard" && canSeeDashboard(r) && <DashboardPanel items={items} todayOnly={!canSeeAllPeriods(r)} onEditItem={editor ? (id) => { const item = items.find((i) => i.id === id.replace(/@grande$/, "")); if (item) setEditing(item); } : undefined} />}
         {tab === "sub" && editor && <SubscriptionPanel onRenew={() => setTab("pay")} />}
         {tab === "pay" && editor && <PaymentsPanel />}
-        {tab === "super" && r === "superadmin" && <SuperAdminPanel />}
+        {tab === "super" && isSa && <SuperAdminPanel at={saAt} />}
         {tab === "team" && r && <TeamPanel me={r} />}
         {tab === "qr" && canSeeQr(r) && <QrPanel />}
         {tab === "me" && <MyPassword email={role.data?.email ?? ""} name={role.data?.name ?? ""} />}

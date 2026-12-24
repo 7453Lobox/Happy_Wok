@@ -22,6 +22,10 @@ export const submitOrder = createServerFn({ method: "POST" })
     const { validateLines, insertLines } = await import("@/lib/order-lines.server");
     const db = database();
     try {
+      const { readService } = await import("@/lib/site.server");
+      const { panelLocked, publicState } = await import("@/lib/service");
+      const service = await readService(db);
+      if (publicState(service) !== "open") return { ok: false as const, error: "La página no está recibiendo pedidos en este momento." };
       const existing = await rows<{ id: string; code: string | null; tip: number }>(db, "SELECT id,code,tip FROM orders WHERE client_token=?", [data.clientToken]);
       if (existing.length) return { ok: true as const, duplicate: true, code: existing[0]!.code ?? "", tip: Number(existing[0]!.tip ?? 0) };
 
@@ -30,11 +34,11 @@ export const submitOrder = createServerFn({ method: "POST" })
       const { lines: normalized, total } = checked;
 
       const c = data.checkout;
-      const { getModules, getPos, nextCounter } = await import("@/lib/pos.server");
-      const { orderCode, tipFor, validTip } = await import("@/lib/pos");
+      const { getModules, getPos, nextOrderCode } = await import("@/lib/pos.server");
+      const { tipFor, validTip } = await import("@/lib/pos");
       const [modules, posSettings] = await Promise.all([getModules(db), getPos(db)]);
       let tip = 0, tipPercent: number | null = null;
-      if (modules.caja && data.tip && data.tip.amount > 0) {
+      if (modules.caja && !panelLocked(service) && data.tip && data.tip.amount > 0) {
         tipPercent = data.tip.percent;
         if (tipPercent != null ? !posSettings.tipOptions.includes(tipPercent) || data.tip.amount !== tipFor(total, tipPercent) : !validTip(total, data.tip.amount)) {
           return { ok: false as const, error: "La propina cambió. Revísala e inténtalo de nuevo." };
@@ -46,7 +50,7 @@ export const submitOrder = createServerFn({ method: "POST" })
       let savedCode = "";
       try {
         await conn.beginTransaction();
-        const code = orderCode(await nextCounter(conn, "order"));
+        const code = await nextOrderCode(conn);
         await conn.execute(`INSERT INTO orders
           (id,client_token,code,customer_name,customer_phone,delivery,table_number,address,payment,cash_with,notes,status,total,tip,tip_percent,tip_by,created_at,updated_at)
           VALUES (?,?,?,?,?,?,?,?,?,?,?,'pending',?,?,?,?,UTC_TIMESTAMP(3),UTC_TIMESTAMP(3))`, [

@@ -1,0 +1,107 @@
+/** Super Admin → Plan y sitio → Gestionar. The role is checked in site.functions. */
+import { randomUUID } from 'node:crypto';
+import type { PoolConnection } from 'mysql2/promise';
+import { annualPrice, addMonths, extendPaidUntil, modulesMonthly, monthlyAmount, normalizeMode, periodAmount, periodDiscount, PERIODS, planLabel, type PeriodKind } from './billing';
+import { normalizePayment, normalizeSub, readPricing } from './billing.server';
+import type { Payment, Subscription } from './billing.types';
+import { database, rows } from './db.server';
+import { extendTrial, isDay, today, type Service } from './service';
+import { readService } from './site.server';
+
+const SUB = 'SELECT id,plan,started_at,paid_until,cycle_end,site_mode,landing_bonus FROM subscriptions WHERE id=1';
+export type PayKind = PeriodKind | 'annual';
+type PayMethodIn = 'efectivo' | 'transferencia' | 'nequi' | 'bancolombia' | 'daviplata';
+export type Manage =
+  | { action: 'dates'; startedAt: string; paidUntil: string; cycleEnd: string }
+  | { action: 'trial'; days: number }
+  | { action: 'pay'; kind: PayKind; method: PayMethodIn; amount: number; token: string }
+  | { action: 'suspend'; reason: string; todo: string; until: string }
+  | { action: 'reactivate' }
+  | { action: 'maintenance'; on: boolean; title: string; text: string }
+  | { action: 'close'; password: string; phrase: string };
+
+type Conn = Parameters<typeof rows>[0];
+/** What each payment costs and which date it moves, with the prices of «Planes y precios» and the contracted modules. */
+async function quotes(conn: Conn, s: Subscription) {
+  const { getModules } = await import('./pos.server');
+  const [pricing, modules] = await Promise.all([readPricing(conn), getModules(conn as PoolConnection)]);
+  const mode = normalizeMode(s.plan, s.site_mode), label = planLabel(s.plan, mode, pricing);
+  const monthly = monthlyAmount(s.plan, 0, modulesMonthly(modules, pricing), pricing);
+  const list: { kind: PayKind; label: string; concept: string; months: number; amount: number; from: string; to: string }[] = [];
+  if (monthly > 0) for (const kind of ['month', 'semester', 'year'] as const) {
+    const months = PERIODS[kind].months, off = periodDiscount(kind, pricing), to = extendPaidUntil(s.paid_until, months);
+    list.push({ kind, months, amount: periodAmount(kind, monthly, pricing), from: addMonths(to, -months), to,
+      label: months === 1 ? '1 mes' : `${months} meses${off ? ` · ${off} % de descuento` : ''}`,
+      concept: months === 1 ? `Mensualidad ${label}` : `${label} · ${months} meses (${off}% de descuento)` });
+  }
+  const to = extendPaidUntil(s.cycle_end, 12);
+  list.push({ kind: 'annual', months: 12, amount: annualPrice(s.plan, mode, !!s.landing_bonus, pricing), from: addMonths(to, -12), to, label: 'Anualidad del plan', concept: `Anualidad ${label}` });
+  return { quotes: list.filter((q) => q.amount > 0), label, monthly };
+}
+
+export async function overview() {
+  const db = database();
+  const [raw] = await rows<Subscription>(db, SUB);
+  if (!raw) throw new Error('No hay una suscripción registrada');
+  const sub = normalizeSub(raw);
+  const payments = await rows<Payment>(db, 'SELECT id,reference,invoice_no,concept,months,amount,method,status,created_at,paid_at,period_start,period_end FROM payments ORDER BY created_at DESC LIMIT 6');
+  return { service: await readService(db), sub, ...(await quotes(db, sub)), payments: payments.map(normalizePayment) };
+}
+
+export async function manage(actor: { id: string; password_hash: string | null }, d: Manage) {
+  if (d.action === 'close') {
+    const bcrypt = await import('bcryptjs');
+    if (!actor.password_hash || !(await bcrypt.compare(d.password, actor.password_hash))) throw new Error('La contraseña no es correcta');
+  }
+  const conn = await database().getConnection();
+  try {
+    await conn.beginTransaction();
+    // The subscription row is the lock: two changes at once cannot overwrite each other.
+    const [raw] = await rows<Subscription>(conn, `${SUB} FOR UPDATE`);
+    if (!raw) throw new Error('No hay una suscripción registrada');
+    const sub = normalizeSub(raw), s = await readService(conn), now = today();
+    let next: Service = s;
+    switch (d.action) {
+      case 'dates':
+        if (![d.startedAt, d.paidUntil, d.cycleEnd].every(isDay)) throw new Error('Revisa las fechas');
+        if (d.paidUntil < d.startedAt || d.cycleEnd < d.startedAt) throw new Error('La desactivación y la renovación no pueden ser antes de la activación');
+        await conn.execute('UPDATE subscriptions SET started_at=?,paid_until=?,cycle_end=?,updated_at=UTC_TIMESTAMP(3) WHERE id=1', [d.startedAt, d.paidUntil, d.cycleEnd]);
+        break;
+      case 'trial':
+        next = { ...s, state: 'trial', since: s.state === 'trial' ? s.since : now, trialEnds: extendTrial(s, d.days), reason: '', action: '', until: '' };
+        break;
+      case 'pay': {
+        // A double tap sends the same token: the payment is registered once.
+        const reference = `SA-${d.token}`;
+        const [dup] = await rows<{ id: string }>(conn, 'SELECT id FROM payments WHERE reference=?', [reference]);
+        if (dup) break;
+        const q = (await quotes(conn, sub)).quotes.find((x) => x.kind === d.kind);
+        if (!q) throw new Error('Ese pago no aplica en el plan actual');
+        if (q.amount !== d.amount) throw new Error('El valor cambió. Revísalo y confirma de nuevo.');
+        await conn.execute("INSERT INTO payments(id,reference,concept,months,amount,method,status,created_by,paid_at,period_start,period_end,notify_status) VALUES (?,?,?,?,?,?,'paid',?,UTC_TIMESTAMP(3),?,?,'manual')",
+          [randomUUID(), reference, q.concept, q.months, q.amount, d.method, actor.id, q.from, q.to]);
+        // Digital Esencial has no monthly fee: its yearly payment moves both dates.
+        if (d.kind !== 'annual') await conn.execute('UPDATE subscriptions SET paid_until=?,updated_at=UTC_TIMESTAMP(3) WHERE id=1', [q.to]);
+        else await conn.execute(`UPDATE subscriptions SET cycle_end=?${sub.plan === 'esencial' ? ',paid_until=?' : ''},updated_at=UTC_TIMESTAMP(3) WHERE id=1`, sub.plan === 'esencial' ? [q.to, q.to] : [q.to]);
+        next = { ...s, state: 'active', since: s.state === 'active' ? s.since : now, trialEnds: '', reason: '', action: '', until: '' };
+        break;
+      }
+      case 'suspend':
+        if (s.state === 'closed') throw new Error('Primero restaura el sitio');
+        if (d.until && !isDay(d.until)) throw new Error('Revisa la fecha de reactivación');
+        next = { ...s, state: 'suspended', since: s.state === 'suspended' ? s.since : now, reason: d.reason, action: d.todo, until: d.until };
+        break;
+      case 'reactivate':
+        next = { ...s, state: 'active', since: now, trialEnds: '', reason: '', action: '', until: '' };
+        break;
+      case 'maintenance':
+        next = { ...s, maintenance: d.on, maintTitle: d.title, maintText: d.text };
+        break;
+      case 'close':
+        next = { ...s, state: 'closed', since: now };
+        break;
+    }
+    if (next !== s) await conn.execute("INSERT INTO site_settings(`key`,value) VALUES ('service',?) ON DUPLICATE KEY UPDATE value=VALUES(value)", [JSON.stringify(next)]);
+    await conn.commit();
+  } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }
+}

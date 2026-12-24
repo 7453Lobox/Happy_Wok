@@ -92,7 +92,7 @@ CREATE TABLE IF NOT EXISTS payments (
   concept VARCHAR(255) NOT NULL,
   months INT UNSIGNED NOT NULL DEFAULT 1,
   amount INT UNSIGNED NOT NULL,
-  method ENUM('wompi','nequi','bancolombia','daviplata') NOT NULL,
+  method ENUM('wompi','nequi','bancolombia','daviplata','efectivo','transferencia') NOT NULL,
   status ENUM('pending','paid','failed') NOT NULL DEFAULT 'pending',
   created_by CHAR(36) NULL,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ArrowLeft, Minus, Plus, ShoppingBag, Sparkles, Trash2, X } from "lucide-react";
@@ -20,7 +21,7 @@ const EMPTY: Form = { name: "", phone: "", delivery: "domicilio", table: "", add
 
 /** Categories offered as a suggestion in the cart: drinks, and desserts if the menu ever has them. */
 const SUGGEST_CATS = /^(bebidas|postres?)$/;
-const SUGGEST_DELAY = 3000;
+const SUGGEST_DELAY = 2000;
 
 export function CartDrawer() {
   const brand = useBrand();
@@ -40,7 +41,8 @@ export function CartDrawer() {
   const [tipOther, setTipOther] = useState("");
   const tipAmount = !tipsOn ? 0 : tipChoice === "none" ? 0 : tipChoice === "other" ? Math.min(Math.floor(total / 2), Number(tipOther.replace(/\D/g, "")) || 0) : tipFor(total, tipChoice);
   const tipPercent = tipsOn && typeof tipChoice === "number" ? tipChoice : null;
-  const [suggestion, setSuggestion] = useState<MenuItem | null>(null);
+  const [suggestion, setSuggestion] = useState<(MenuItem & { cat: string }) | null>(null);
+  const navigate = useNavigate();
   const [dismissed, setDismissed] = useState(false);
   const hasDrink = lines.some((l) => SUGGEST_CATS.test(l.itemId.split("-")[0] ?? ""));
   const saveOrder = useServerFn(submitOrder);
@@ -77,14 +79,12 @@ export function CartDrawer() {
     return () => { document.body.style.overflow = ""; removeEventListener("keydown", k); };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Three seconds after opening the cart, suggest a drink (or dessert) if none is in the order yet.
+  // Two seconds after opening the cart, suggest any drink or dessert at random if none is in the order yet.
   useEffect(() => {
     if (!open) { setSuggestion(null); setDismissed(false); return; }
     if (step !== "cart" || lines.length === 0 || hasDrink || dismissed || suggestion) return;
     const t = setTimeout(() => {
-      const pool = menu.filter((c) => SUGGEST_CATS.test(c.id)).flatMap((c) => c.items).filter((i) => !i.soldOut && i.price >= 3000);
-      const withPhoto = pool.filter((i) => i.img);
-      const list = withPhoto.length ? withPhoto : pool;
+      const list = menu.filter((c) => SUGGEST_CATS.test(c.id)).flatMap((c) => c.items.map((i) => ({ ...i, cat: c.id }))).filter((i) => !i.soldOut && i.price >= 3000); // cheaper items are extras, such as the michelado glass
       if (list.length) setSuggestion(list[Math.floor(Math.random() * list.length)]!);
     }, SUGGEST_DELAY);
     return () => clearTimeout(t);
@@ -96,6 +96,15 @@ export function CartDrawer() {
     add({ itemId: suggestion.id, name: suggestion.name, basePrice: suggestion.price, qty: 1, addons: [] });
     toast.success(`${suggestion.name} agregado`);
     setSuggestion(null);
+  };
+
+  /** The suggestion also opens its category in the menu, to see all the drinks or desserts. */
+  const goToSuggested = () => {
+    if (!suggestion) return;
+    const { cat } = suggestion;
+    playClickSound(); setOpen(false); setStep("cart");
+    if (window.location.pathname === "/carta") window.dispatchEvent(new CustomEvent("hw-open-cat", { detail: cat }));
+    else void navigate({ to: "/carta", hash: `cat-${cat}` });
   };
 
   const close = () => { playCartToggleSound(); setOpen(false); setStep("cart"); };
@@ -177,6 +186,7 @@ export function CartDrawer() {
             {suggestion && !hasDrink && (
               <div className="suggest" role="status">
                 <button className="suggest-x" onClick={() => { setSuggestion(null); setDismissed(true); }} aria-label="Cerrar sugerencia"><X size={14} /></button>
+                <button type="button" className="suggest-go" onClick={goToSuggested} aria-label={`Ver ${menu.find((c) => c.id === suggestion.cat)?.name ?? "más opciones"} en la carta`} />
                 {suggestion.img ? <img src={suggestion.img} alt="" className="suggest-img" /> : <span className="suggest-img ph"><Sparkles size={22} /></span>}
                 <div className="suggest-txt">
                   <small><Sparkles size={12} /> ¿Lo acompañas con algo?</small>

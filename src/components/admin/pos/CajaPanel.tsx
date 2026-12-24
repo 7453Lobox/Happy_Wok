@@ -14,7 +14,7 @@ import { TabsSection } from "./TabsSection";
 import { KitchenAlerts, PendingLogDialog, SettleDialog, TipsDetail } from "./CajaExtras";
 import { EInvoicePill, EInvoiceQueue } from "./EInvoiceQueue";
 import type { EInvoiceCustomer } from "@/lib/einvoice";
-import { Pill, ago, beep, clock, deliveryText, digits, kitchenLabel, minutesSince, useNewIds, usePosCall, useTick } from "./shared";
+import { Pill, ago, beep, clock, deliveryText, digits, kitchenLabel, minutesSince, useNewIds, usePosCall, usePosSettings, useTick } from "./shared";
 
 const QUEUE_KEY = ["pos-queue"] as const;
 
@@ -28,6 +28,7 @@ async function doPrint(role: PrinterRole, ticket: Ticket, opts: { copies?: numbe
 }
 
 export function CajaPanel({ role }: { role: TeamRole }) {
+  const orderPrefix = usePosSettings().data?.orderPrefix ?? "HW";
   useTick(15_000);
   const call = usePosCall();
   const qc = useQueryClient();
@@ -151,7 +152,7 @@ export function CajaPanel({ role }: { role: TeamRole }) {
         <form className="pos-code" onSubmit={(e) => { e.preventDefault(); if (code.trim()) receive(code); }}>
           <label htmlFor="pos-code"><MessageCircle size={18} /> ¿Llegó un pedido por WhatsApp? Escribe su código</label>
           <div className="flex gap-2">
-            <span className="pos-code-prefix">#HW-</span>
+            <span className="pos-code-prefix">#{orderPrefix}-</span>
             <input id="pos-code" className="adm-field !text-lg font-bold tracking-wider" inputMode="numeric" autoComplete="off" placeholder="0142" value={code} onChange={(e) => setCode(e.target.value)} />
             <button className="btn-fire !py-2.5" disabled={!code.trim() || mut.isPending}>Confirmar</button>
           </div>

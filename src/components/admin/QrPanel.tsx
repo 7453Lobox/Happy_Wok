@@ -3,7 +3,9 @@ import QRCode from "qrcode";
 import { toast } from "sonner";
 import { Download, ExternalLink, FileArchive, Printer, Upload, RotateCcw } from "lucide-react";
 import { useBrand } from "@/lib/brand-context";
-import { resolveQrUrl, QR_DEFAULT_URL } from "@/lib/qr-url";
+import { InstagramQrCard } from "@/components/admin/InstagramQrCard";
+import { defaultQrUrl, resolveQrUrl } from "@/lib/qr-url";
+import { useSiteContent } from "@/lib/site-context";
 import { loadQrLogo, saveQrLogo } from "@/lib/qr-logo";
 import { buildPdf, buildTablesZip, renderCard, saveBlob, tableSheets } from "@/lib/qr-print";
 
@@ -36,6 +38,8 @@ async function compressLogo(file: File): Promise<string> {
 
 export function QrPanel() {
   const { name, logoSrc: defaultLogo } = useBrand();
+  const { domain } = useSiteContent().content;
+  const QR_DEFAULT_URL = defaultQrUrl(domain);
   const [url, setUrl] = useState(QR_DEFAULT_URL);
   const [draft, setDraft] = useState(QR_DEFAULT_URL);
   const [error, setError] = useState("");
@@ -54,6 +58,8 @@ export function QrPanel() {
   }, []);
   useEffect(() => { try { localStorage.setItem(PRINT_KEY, JSON.stringify(prefs)); } catch { /* ignore */ } }, [prefs]);
 
+  // The domain was changed in Super Admin → Contenido.
+  useEffect(() => { setUrl(defaultQrUrl(domain)); setDraft(defaultQrUrl(domain)); }, [domain]);
   useEffect(() => { loadQrLogo().then(setCustomLogo).catch(() => {}); }, []);
   useEffect(() => {
     QRCode.toString(url, { type: "svg", errorCorrectionLevel: "M", margin: 0, color: { dark: QR_COLOR, light: "#ffffff" } }).then(setSvg);
@@ -74,7 +80,7 @@ export function QrPanel() {
   }, [url, logoSrc, name, prefs.nfc, previewTable]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const apply = () => {
-    const r = resolveQrUrl(draft, window.location.host);
+    const r = resolveQrUrl(draft, window.location.host, domain);
     if (!r.ok) { setError(r.error); toast.error(r.error); return; }
     setError(""); setUrl(r.url); setDraft(r.url); toast.success("QR actualizado");
   };
@@ -203,6 +209,7 @@ export function QrPanel() {
               {url !== QR_DEFAULT_URL && <button className="btn-ghost" onClick={resetUrl}>Volver a la principal</button>}
             </div>
           </div>
+          <InstagramQrCard />
           <div className="rounded-2xl border bg-[var(--card2)] p-5 space-y-3">
             <h3 className="text-base">¿Cómo implementarlo en tu local?</h3>
             {["Descarga el PDF (2 por hoja carta horizontal) o la imagen PNG para acrílico de mesa o sticker.",

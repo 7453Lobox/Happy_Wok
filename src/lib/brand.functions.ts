@@ -42,10 +42,11 @@ export const brandAdmin = createServerFn({ method: 'POST' })
       await conn.beginTransaction();
       if (data.action === 'reset') await conn.execute("DELETE FROM site_settings WHERE `key` IN ('brand','brand_logo')");
       else {
-        const logo = data.logo === undefined ? (await readBrand(conn)).logo : data.logo ? createHash('sha256').update(data.logo).digest('hex').slice(0, 12) : '';
+        const before = await readBrand(conn);
+        const logo = data.logo === undefined ? before.logo : data.logo ? createHash('sha256').update(data.logo).digest('hex').slice(0, 12) : '';
         if (data.logo) await conn.execute(put, ['brand_logo', data.logo]);
         else if (data.logo === null) await conn.execute("DELETE FROM site_settings WHERE `key`='brand_logo'");
-        await conn.execute(put, ['brand', JSON.stringify(normalizeBrand({ ...data.brand, logo }))]);
+        await conn.execute(put, ['brand', JSON.stringify(normalizeBrand({ ...data.brand, logo, igQr: before.igQr, igText: before.igText }))]);
       }
       await conn.commit();
     } catch (e) { await conn.rollback(); throw e; } finally { conn.release(); }

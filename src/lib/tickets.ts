@@ -6,7 +6,7 @@ import { PAY_LABEL, changeFor, KITCHEN_LABEL, type PosSettings, type SessionSumm
 import type { PosOrder, PosReceipt } from "./pos.server";
 import type { PosTab, TabReceipt } from "./mesas.server";
 import { includedTax } from "./einvoice";
-import { currentBrand } from "./brand";
+import { brandInfo, currentBrand } from "./brand";
 import QRCode from "qrcode";
 
 export type Line =
@@ -14,8 +14,8 @@ export type Line =
   | { t: "row"; left: string; right: string; bold?: boolean; big?: boolean }
   | { t: "sep"; char?: string }
   | { t: "feed"; n?: number }
-  /** QR code (the DIAN link of an electronic invoice). */
-  | { t: "qr"; data: string };
+  /** QR code (the DIAN link of an electronic invoice, or the restaurant's Instagram with its logo in the middle). */
+  | { t: "qr"; data: string; icon?: "instagram" };
 /** logo: print the restaurant logo on top (customer receipts only, never on comandas). */
 export type Ticket = { lines: Line[]; cut?: boolean; drawer?: boolean; logo?: boolean };
 /** 1-bit raster for ESC/POS (GS v 0): bytesPerRow × height, 1 = black dot. */
@@ -57,6 +57,18 @@ function invoiceLines(r: PosReceipt): Line[] {
   ];
 }
 
+/** Invitation to follow the restaurant on Instagram, at the end of the receipts (Menú Digital QR). */
+function instagramLines(): Line[] {
+  const b = currentBrand(), url = brandInfo(b).instagram;
+  if (!b.igQr || !url) return [];
+  return [
+    { t: "sep", char: "-" },
+    { t: "text", text: b.igText, align: "center", bold: true },
+    { t: "qr", data: url, icon: "instagram" },
+    { t: "text", text: `@${b.instagram}`, align: "center" },
+  ];
+}
+
 /** Comprobante de caja: what the customer receives. */
 export function receiptTicket(o: PosOrder, r: PosReceipt, pos: PosSettings, opts: { copy?: boolean; drawer?: boolean } = {}): Ticket {
   const lines: Line[] = [...header(pos),
@@ -85,7 +97,7 @@ export function receiptTicket(o: PosOrder, r: PosReceipt, pos: PosSettings, opts
     }
   }
   if (r.tip > 0) lines.push({ t: "text", text: "La propina es voluntaria y es para el equipo.", small: true, align: "center" });
-  lines.push({ t: "sep" }, { t: "text", text: pos.footer, align: "center" }, ...invoiceLines(r), { t: "feed", n: 2 });
+  lines.push({ t: "sep" }, { t: "text", text: pos.footer, align: "center" }, ...invoiceLines(r), ...instagramLines(), { t: "feed", n: 2 });
   return { lines, cut: true, drawer: !!opts.drawer, logo: true };
 }
 
@@ -252,7 +264,7 @@ export function tabReceiptTicket(tab: PosTab, r: TabReceipt, pos: PosSettings, o
   }
   if (split && tab.remaining > 0) lines.push({ t: "row", left: "Saldo pendiente de la mesa", right: fmt(tab.remaining) });
   if (r.tip > 0) lines.push({ t: "text", text: "La propina es voluntaria y es para el equipo.", small: true, align: "center" });
-  lines.push({ t: "sep" }, { t: "text", text: pos.footer, align: "center" }, ...invoiceLines(r), { t: "feed", n: 2 });
+  lines.push({ t: "sep" }, { t: "text", text: pos.footer, align: "center" }, ...invoiceLines(r), ...instagramLines(), { t: "feed", n: 2 });
   return { lines, cut: true, drawer: !!opts.drawer, logo: true };
 }
 
@@ -303,11 +315,11 @@ function row(left: string, right: string, width: number): string[] {
   return parts.map((p, i) => (i === parts.length - 1 ? p.padEnd(room) + " " + right : p));
 }
 /** Plain lines with the given character width (double-size text uses half the width). */
-export type LaidLine = { text: string; align: "left" | "center" | "right"; bold: boolean; big: boolean; qr?: string };
+export type LaidLine = { text: string; align: "left" | "center" | "right"; bold: boolean; big: boolean; qr?: string; icon?: "instagram" };
 export function layout(t: Ticket, width: number): LaidLine[] {
   const out: LaidLine[] = [];
   for (const l of t.lines) {
-    if (l.t === "qr") out.push({ text: "", align: "center", bold: false, big: false, qr: l.data });
+    if (l.t === "qr") out.push({ text: "", align: "center", bold: false, big: false, qr: l.data, ...(l.icon ? { icon: l.icon } : {}) });
     else if (l.t === "sep") out.push({ text: (l.char ?? "=").repeat(width), align: "left", bold: false, big: false });
     else if (l.t === "feed") for (let k = 0; k < (l.n ?? 1); k++) out.push({ text: "", align: "left", bold: false, big: false });
     else if (l.t === "row") {
@@ -352,16 +364,17 @@ function escQr(data: string): number[] {
     GS, 0x28, 0x6b, n & 0xff, n >> 8, 0x31, 0x50, 0x30, ...d,
     GS, 0x28, 0x6b, 3, 0, 0x31, 0x51, 0x30, 0x0a];
 }
+/** Image (GS v 0), centered. */
+function escRaster({ bytesPerRow: x, height: y, data }: Raster): number[] {
+  return [ESC, 0x61, 1, GS, 0x76, 0x30, 0, x & 0xff, x >> 8, y & 0xff, y >> 8, ...data, 0x0a];
+}
 /** ESC/POS bytes. Paper width in characters: 48 for 80 mm, 32 for 58 mm. */
 export function toEscPos(t: Ticket, opts: { width: number; codePage: CodePage; cut: boolean; drawer: boolean; logo?: Raster | null | undefined }): Uint8Array {
   const b: number[] = [ESC, 0x40];
   if (opts.codePage !== "ascii") b.push(ESC, 0x74, opts.codePage === "pc858" ? 19 : 2);
   if (opts.drawer && t.drawer) b.push(ESC, 0x70, 0, 25, 250);
   if (t.logo && opts.logo) {
-    const { bytesPerRow: x, height: y, data } = opts.logo;
-    b.push(ESC, 0x61, 1, GS, 0x76, 0x30, 0, x & 0xff, x >> 8, y & 0xff, y >> 8);
-    for (const v of data) b.push(v);
-    b.push(0x0a);
+    b.push(...escRaster(opts.logo));
   }
   let align = -1, bold = -1, big = -1;
   for (const l of layout(t, opts.width)) {
@@ -369,7 +382,7 @@ export function toEscPos(t: Ticket, opts: { width: number; codePage: CodePage; c
     if (a !== align) { b.push(ESC, 0x61, a); align = a; }
     if (+l.bold !== bold) { b.push(ESC, 0x45, l.bold ? 1 : 0); bold = +l.bold; }
     if (+l.big !== big) { b.push(GS, 0x21, l.big ? 0x11 : 0); big = +l.big; }
-    if (l.qr) { b.push(...escQr(l.qr)); continue; }
+    if (l.qr) { b.push(...(l.icon ? escRaster(qrRaster(l.qr)) : escQr(l.qr))); continue; }
     b.push(...encode(l.text, opts.codePage), 0x0a);
   }
   b.push(ESC, 0x45, 0, GS, 0x21, 0, ESC, 0x61, 0);
@@ -386,13 +399,50 @@ export function qrSvg(data: string): string {
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (m.get(x, y)) path += `M${x + 2} ${y + 2}h1v1h-1z`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg>`;
 }
+/**
+ * QR with the Instagram logo in the middle. Correction H recovers up to 30 % of the code and the logo covers about 6 %.
+ * `ink(x, y)` answers, in modules (with decimals), whether that point of the logo box is black.
+ */
+function iconQr(data: string) {
+  const m = QRCode.create(data.slice(0, 300), { errorCorrectionLevel: "H" }).modules, n = m.size;
+  let box = Math.round(n * 0.25);
+  if ((n - box) % 2) box--;
+  const at = (n - box) / 2;
+  const inBox = (x: number, y: number) => x >= at && x < at + box && y >= at && y < at + box;
+  return { n, box, at, dark: (x: number, y: number) => !inBox(x, y) && !!m.get(x, y) };
+}
+/** Instagram glyph on a 24 × 24 grid: rounded frame, lens and dot. */
+export function instagramInk(x: number, y: number): boolean {
+  const frame = (half: number, r: number) => { const dx = Math.max(Math.abs(x - 12) - (half - r), 0), dy = Math.max(Math.abs(y - 12) - (half - r), 0); return dx * dx + dy * dy <= r * r; };
+  const d = Math.hypot(x - 12, y - 12);
+  return (frame(10, 5.8) && !frame(7.8, 3.8)) || (d <= 5.1 && d >= 2.9) || Math.hypot(x - 17.2, y - 6.8) <= 1.35;
+}
+/** The same QR as dots for the thermal printer, which cannot draw a logo over its own QR codes. */
+export function qrRaster(data: string, dots = 7): Raster {
+  const q = iconQr(data), size = q.n * dots, bytesPerRow = Math.ceil(size / 8);
+  const out = new Uint8Array(bytesPerRow * size), from = (q.at + 0.5) * dots, side = (q.box - 1) * dots;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const gx = ((x + 0.5 - from) / side) * 24, gy = ((y + 0.5 - from) / side) * 24;
+    const logo = gx >= 0 && gx <= 24 && gy >= 0 && gy <= 24 && instagramInk(gx, gy);
+    if (logo || q.dark(Math.floor(x / dots), Math.floor(y / dots))) out[y * bytesPerRow + (x >> 3)]! |= 0x80 >> (x & 7);
+  }
+  return { bytesPerRow, height: size, data: out };
+}
+export function instagramQrSvg(data: string): string {
+  const q = iconQr(data);
+  let path = "";
+  for (let y = 0; y < q.n; y++) for (let x = 0; x < q.n; x++) if (q.dark(x, y)) path += `M${x + 2} ${y + 2}h1v1h-1z`;
+  const k = (q.box - 1) / 24, o = q.at + 2.5;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${q.n + 4} ${q.n + 4}"><rect width="100%" height="100%" fill="#fff"/><path shape-rendering="crispEdges" d="${path}" fill="#000"/>`
+    + `<g transform="translate(${o} ${o}) scale(${k})" fill="none" stroke="#000" stroke-width="2.2"><rect x="3.1" y="3.1" width="17.8" height="17.8" rx="4.8"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r="1.35" fill="#000" stroke="none"/></g></svg>`;
+}
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 export function toHtml(tickets: Ticket[], width: number, logoUrl?: string): string {
   const mm = width >= 48 ? 80 : 58;
   // Courier advances 0.6em per character: size the font so a full line (width chars) fits the paper and nothing is cut.
   const px = (((mm - 6) / 25.4) * 96) / (width * 0.6);
   const body = tickets.map((t) => `<div class="tk">${t.logo && logoUrl ? `<img class="lg" src="${esc(logoUrl)}" alt="">` : ""}${layout(t, width).map((l) =>
-    l.qr ? `<div class="qr">${qrSvg(l.qr)}</div>` : `<div class="l${l.bold ? " b" : ""}${l.big ? " g" : ""}" style="text-align:${l.align}">${esc(l.text) || "&nbsp;"}</div>`).join("")}</div>`).join("");
+    l.qr ? `<div class="qr">${l.icon ? instagramQrSvg(l.qr) : qrSvg(l.qr)}</div>` : `<div class="l${l.bold ? " b" : ""}${l.big ? " g" : ""}" style="text-align:${l.align}">${esc(l.text) || "&nbsp;"}</div>`).join("")}</div>`).join("");
   return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Imprimir</title><style>
 @page { size: ${mm}mm auto; margin: 0; }
 body { margin: 0; font: ${px.toFixed(2)}px/1.25 "Courier New", ui-monospace, monospace; color: #000; }

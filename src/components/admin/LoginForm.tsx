@@ -5,10 +5,11 @@ import { toast } from "sonner";
 import { Eye, EyeOff } from "lucide-react";
 import { useBrand } from "@/lib/brand-context";
 import { appClient } from "@/lib/app-client";
+import type { LockInfo } from "@/lib/service";
 
 const email = z.string().trim().email("Correo no válido").max(255);
 
-export function LoginForm() {
+export function LoginForm({ onLocked }: { onLocked: (lock: LockInfo) => void }) {
   const { name, logoSrc } = useBrand();
   const [mode, setMode] = useState<"in" | "forgot">("in");
   const [mail, setMail] = useState("");
@@ -31,8 +32,9 @@ export function LoginForm() {
         setMode("in");
       } else {
         if (password.length < 6) { toast.error("Escribe tu contraseña"); return; }
-        const { error } = await appClient.auth.signInWithPassword({ email: m.data, password });
+        const { error, locked } = await appClient.auth.signInWithPassword({ email: m.data, password });
         if (error) throw error;
+        if (locked) onLocked(locked);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo completar. Intenta de nuevo.");

@@ -9,10 +9,10 @@ import { customerError, mainMethod, type EInvoiceCustomer } from './einvoice';
 import { infoFor, queueInvoice, voidInvoice } from './einvoice.server';
 import { insertLines, validateLines, type LineInput } from './order-lines.server';
 import {
-  activeReceipt, fail, getModules, getPos, invoiceRef, iso, loadOrders, nameSql, nextCounter, oneOrder, openAlerts, openSession, q, run, shortName, tx,
+  activeReceipt, fail, getModules, getPos, invoiceRef, iso, loadOrders, nameSql, nextCounter, nextOrderCode, oneOrder, openAlerts, openSession, q, run, shortName, tx,
   type Actor, type PosOrder, type PosPayment, type PosReceipt,
 } from './pos.server';
-import { orderCode, paymentError, validTip, type PaymentInput, type PayMethod, type PosSettings } from './pos';
+import { paymentError, validTip, type PaymentInput, type PayMethod, type PosSettings } from './pos';
 import {
   isTable, nextRound, paidUnits, selectionError, selectionSubtotal, tabRemaining, tabSubtotal, zoneOf,
   type PartItem, type TabItem, type TabStatus,
@@ -179,7 +179,7 @@ export async function sendRound(actor: Actor, tabId: string, token: string, line
     const [dup] = await q<{ id: string }>(c, 'SELECT id FROM orders WHERE client_token=?', [token]);
     if (dup) return oneTab(c, tabId); // the same round sent twice (double tap or retry)
     const orderId = randomUUID();
-    const code = orderCode(await nextCounter(c, 'order'));
+    const code = await nextOrderCode(c);
     await run(c, `INSERT INTO orders
       (id,client_token,code,customer_name,customer_phone,delivery,table_number,address,payment,cash_with,notes,status,total,tip,tip_by,
        created_at,updated_at,confirmed_at,wa_received_at,kitchen,kitchen_sent_at,tab_id,round_no,source,waiter_id)

@@ -21,7 +21,7 @@ const box = "rounded-b-2xl rounded-tr-2xl border bg-card p-5 space-y-5";
 const card = "rounded-2xl border bg-[var(--card2)] p-5";
 const head = { fontFamily: "var(--font-head)" } as const;
 const dateEs = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00Z`).toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
-const METHOD: Record<string, string> = { wompi: "Wompi", nequi: "Nequi", bancolombia: "Bancolombia", daviplata: "Daviplata" };
+const METHOD: Record<string, string> = { wompi: "Wompi", nequi: "Nequi", bancolombia: "Bancolombia", daviplata: "Daviplata", efectivo: "Efectivo", transferencia: "Transferencia" };
 const STATUS: Record<string, string> = { paid: "Pagado", pending: "Pendiente", failed: "Rechazado" };
 
 function useBilling() {
@@ -291,7 +291,7 @@ export function PaymentsPanel() {
                   <td className="px-4 py-3">{shortDate(p.paid_at ?? p.created_at)}</td>
                   <td className="px-4 py-3">{p.concept}</td>
                   <td className="px-4 py-3">{p.period_start && p.period_end ? `${shortNoYear(p.period_start)} – ${shortDate(p.period_end)}` : "—"}</td>
-                  <td className="px-4 py-3"><span className="flex items-center gap-3"><img src={LOGO[p.method]?.url} alt="" className="h-7 w-7 rounded-full object-cover" />{METHOD[p.method] ?? p.method}</span></td>
+                  <td className="px-4 py-3"><span className="flex items-center gap-3">{LOGO[p.method] && <img src={LOGO[p.method]!.url} alt="" className="h-7 w-7 rounded-full object-cover" />}{METHOD[p.method] ?? p.method}</span></td>
                   <td className="px-4 py-3">{p.reference}</td>
                   <td className="px-4 py-3 font-semibold">{fmt(p.amount)}</td>
                   <td className="px-4 py-3">

@@ -28,6 +28,9 @@ export type Brand = {
   days: number[];
   open: string;
   close: string;
+  /** Instagram QR at the end of the receipts (Menú Digital QR). */
+  igQr: boolean;
+  igText: string;
 };
 
 export const DEFAULT_BRAND: Brand = {
@@ -36,12 +39,20 @@ export const DEFAULT_BRAND: Brand = {
   address: "Carrera 27 # 46-20", city: "Barranquilla", region: "Atlántico", mapUrl: "",
   whatsapp: "573203056948", instagram: "happywokcol", facebook: "", tiktok: "",
   days: [0, 1, 2, 3, 4, 5, 6], open: "10:00", close: "20:00",
+  igQr: true, igText: "¡Síguenos en Instagram!",
 };
 
 export const HEX = /^#[0-9a-f]{6}$/i;
 export const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** Social handle from what people paste: "@user", "user" or the full profile link. */
-export const handle = (v: string) => (v.trim().replace(/^https?:\/\/(www\.|m\.)?[^/]+\//i, "").split(/[/?#]/)[0] ?? "").replace(/^@/, "").replace(/[^\w.-]/g, "").slice(0, 60);
+export const handle = (v: string) => (v.trim().replace(/^(https?:\/\/(www\.|m\.)?[^/]+|(www\.|m\.)?instagram\.com)\//i, "").split(/[/?#]/)[0] ?? "").replace(/^@/, "").replace(/[^\w.-]/g, "").slice(0, 60);
+/** Why a pasted Instagram link is not valid, or "" (only instagram.com links or a user name). */
+export const instagramError = (v: string) => {
+  const t = v.trim();
+  if (!t) return "";
+  if (/[/:]/.test(t) && !/^(https?:\/\/)?(www\.|m\.)?instagram\.com\/@?[\w.]+\/?([?#].*)?$/i.test(t)) return "Pega el enlace del perfil, por ejemplo https://www.instagram.com/usuario";
+  return /^@?[\w.]{1,30}$/.test(t) || /[/:]/.test(t) ? "" : "Ese usuario de Instagram no es válido";
+};
 /** WhatsApp as digits; a Colombian mobile without country code gets 57. */
 export const waDigits = (v: string) => { const d = v.replace(/\D/g, ""); return /^3\d{9}$/.test(d) ? `57${d}` : d; };
 
@@ -60,6 +71,7 @@ export function normalizeBrand(v: unknown): Brand {
     whatsapp: like("whatsapp", /^\d{10,15}$/),
     instagram: handle(opt("instagram", 200)), facebook: handle(opt("facebook", 200)), tiktok: handle(opt("tiktok", 200)),
     days: days.length ? days : d.days, open: like("open", TIME), close: like("close", TIME),
+    igQr: typeof o.igQr === "boolean" ? o.igQr : d.igQr, igText: req("igText", 60),
   };
 }
 

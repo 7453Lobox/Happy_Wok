@@ -362,3 +362,8 @@ SET @hw_acc := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABL
 SET @hw_cur := (SELECT COLLATION_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'pricing_log' AND COLUMN_NAME = 'changed_by');
 SET @hw_sql := IF(@hw_acc IS NOT NULL AND @hw_cur IS NOT NULL AND @hw_cur <> @hw_acc, CONCAT('ALTER TABLE pricing_log MODIFY changed_by CHAR(36) CHARACTER SET utf8mb4 COLLATE ', @hw_acc, ' NOT NULL'), 'SELECT 1');
 PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;
+
+-- v5.5 · «Gestionar»: pagos registrados a mano en efectivo o por transferencia. Contenido y estado del servicio van en site_settings.
+SET @hw_type := (SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'payments' AND COLUMN_NAME = 'method');
+SET @hw_sql := IF(@hw_type IS NOT NULL AND @hw_type NOT LIKE '%efectivo%', 'ALTER TABLE payments MODIFY method ENUM(''wompi'',''nequi'',''bancolombia'',''daviplata'',''efectivo'',''transferencia'') NOT NULL', 'SELECT 1');
+PREPARE hw_statement FROM @hw_sql; EXECUTE hw_statement; DEALLOCATE PREPARE hw_statement;

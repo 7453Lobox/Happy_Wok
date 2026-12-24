@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Gift, LayoutTemplate } from "lucide-react";
+import { Gift, LayoutTemplate, Settings2 } from "lucide-react";
 import { fmt } from "@/data/menu";
 import { allowedModes, annualPrice, monthlyAmount, normalizeMode, planById, planLabel, SITE_MODE_LABEL, type SiteMode } from "@/lib/billing";
 import { planAdmin } from "@/lib/superadmin.functions";
 import { usePricingAdmin } from "@/components/admin/PricingPanel";
 import { DEFAULT_PRICING } from "@/lib/billing";
+import { ServicePanel } from "@/components/admin/ServicePanel";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 
 type PlanChoice = "esencial" | "pro" | "multi";
@@ -19,6 +20,7 @@ const MODE_HELP: Record<SiteMode, string> = {
 
 /** SuperAdmin: plan, what the public site shows and the landing bonus. Changes apply at once. */
 export function PlanModePanel() {
+  const [managing, setManaging] = useState(false);
   const qc = useQueryClient();
   const call = useServerFn(planAdmin);
   const current = useQuery({ queryKey: ["plan-admin"], queryFn: () => call({ data: { action: "get" } }) });
@@ -49,9 +51,11 @@ export function PlanModePanel() {
   const yearly = annualPrice(plan, mode, canBonus && bonus, pr);
   const monthly = monthlyAmount(plan, 0, 0, pr);
 
+  if (managing) return <ServicePanel onBack={() => setManaging(false)} />;
   return (
     <article className="sa-card">
-      <h3><LayoutTemplate size={19} /> Plan y modalidad del sitio</h3>
+      <div className="sv-top"><h3><LayoutTemplate size={19} /> Plan y modalidad del sitio</h3>
+        <button type="button" className="btn-fire sm" onClick={() => setManaging(true)}><Settings2 size={16} /> Gestionar</button></div>
       <p>Define el plan contratado y qué muestra la web pública. El cambio se aplica de inmediato en el sitio y en la pestaña Suscripción.</p>
       {current.isLoading ? <p className="text-sm text-muted-foreground">Cargando…</p> : current.isError ? <p className="text-sm text-destructive">No se pudo leer la suscripción.</p> : (
         <>

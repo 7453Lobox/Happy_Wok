@@ -40,6 +40,10 @@ export function Carta({ menu, onOpen }: { menu: Category[]; onOpen: (c: Category
   useEffect(() => {
     const id = location.hash.startsWith("#cat-") ? location.hash.slice(5) : "";
     if (id && menu.some((c) => c.id === id)) openAndShow(id);
+    // "Tu pedido" sends here the category of its suggestion.
+    const show = (e: Event) => { setQ(""); openAndShow((e as CustomEvent<string>).detail); };
+    addEventListener("hw-open-cat", show);
+    return () => removeEventListener("hw-open-cat", show);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

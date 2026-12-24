@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { AlertTriangle, BadgeDollarSign, Blocks, ChevronDown, Database, FlaskConical, LayoutTemplate, ReceiptText, ShieldAlert, Store, Trash2, Users, WalletCards, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, BadgeDollarSign, Blocks, Database, FileText, FlaskConical, LayoutTemplate, ReceiptText, ShieldAlert, ShieldCheck, Store, Trash2, Users, WalletCards, X, type LucideIcon } from "lucide-react";
 import { CLEAR_ALL_PHRASE, demoAdmin } from "@/lib/demo.functions";
 import { ConfirmDialog } from "@/components/admin/ConfirmDialog";
 import { PlanModePanel } from "@/components/admin/PlanModePanel";
@@ -11,15 +11,17 @@ import { RoleLimitsPanel } from "@/components/admin/RoleLimitsPanel";
 import { EInvoiceSetup } from "@/components/admin/pos/EInvoiceSetup";
 import { PricingPanel } from "@/components/admin/PricingPanel";
 import { BrandPanel } from "@/components/admin/BrandPanel";
+import { ContentPanel } from "@/components/admin/ContentPanel";
 import { ProviderPanel } from "@/components/admin/ProviderPanel";
 import { useBrand } from "@/lib/brand-context";
 
-type SectionId = "marca" | "plan" | "precios" | "cobros" | "modulos" | "factura" | "cuentas" | "datos" | "peligro";
+export type SectionId = "marca" | "contenido" | "plan" | "precios" | "cobros" | "modulos" | "factura" | "cuentas" | "datos" | "peligro";
 type Section = { id: SectionId; label: string; icon: LucideIcon; help: string };
 /** Side menu. New sections go here and in the `content` map below. */
 const GROUPS: { title: string; items: Section[] }[] = [
   { title: "Restaurante", items: [
     { id: "marca", label: "Marca", icon: Store, help: "Nombre, logo, colores, contacto y horario." },
+    { id: "contenido", label: "Contenido", icon: FileText, help: "Textos y fotos de la landing, Google, dominio y prefijo de los pedidos." },
     { id: "plan", label: "Plan y sitio", icon: LayoutTemplate, help: "Plan contratado y qué muestra la web." },
     { id: "modulos", label: "Módulos", icon: Blocks, help: "Lo que este restaurante tiene contratado." },
     { id: "cuentas", label: "Cuentas por rol", icon: Users, help: "Cuántas personas pueden entrar al panel." },
@@ -37,13 +39,16 @@ const GROUPS: { title: string; items: Section[] }[] = [
 const SECTIONS = GROUPS.flatMap((g) => g.items);
 const KEY = "hw-sa-section";
 
-/** SuperAdmin only: side menu with every setting of the restaurant. */
-export function SuperAdminPanel() {
-  const { name, logoSrc } = useBrand();
+/** Section open in Super Admin, remembered in this browser tab. */
+export function useSaSection() {
   const [at, setAt] = useState<SectionId>(() => { try { const v = sessionStorage.getItem(KEY); return SECTIONS.find((x) => x.id === v)?.id ?? "marca"; } catch { return "marca"; } });
+  return [at, (id: SectionId) => { setAt(id); try { sessionStorage.setItem(KEY, id); } catch { /* ignore */ } }] as const;
+}
+
+/** SuperAdmin only: side menu outside the panel window, available from every tab. It is a drawer on narrow screens. */
+export function SuperAdminMenu({ at, folded, onFold, onGo }: { at: SectionId | null; folded: boolean; onFold: (v: boolean) => void; onGo: (id: SectionId) => void }) {
+  const { name, logoSrc } = useBrand();
   const [menu, setMenu] = useState(false);
-  const section = SECTIONS.find((x) => x.id === at)!;
-  const go = (id: SectionId) => { setAt(id); setMenu(false); try { sessionStorage.setItem(KEY, id); } catch { /* ignore */ } window.scrollTo({ top: 0, behavior: "instant" }); };
   useEffect(() => {
     if (!menu) return;
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
@@ -51,6 +56,31 @@ export function SuperAdminPanel() {
     document.body.style.overflow = "hidden";
     return () => { window.removeEventListener("keydown", esc); document.body.style.overflow = ""; };
   }, [menu]);
+  return (
+    <>
+      <button type="button" className="sa-open" onClick={() => { onFold(false); setMenu(true); }} aria-label="Abrir el menú de Super Admin" aria-expanded={menu} aria-controls="sa-side"><ShieldCheck size={18} /><span>Super Admin</span></button>
+      {menu && <div className="sa-veil" onClick={() => setMenu(false)} aria-hidden />}
+      <nav id="sa-side" className={`sa-side ${menu ? "open" : ""} ${folded ? "folded" : ""}`} aria-label="Super Admin">
+        <div className="sa-side-head">
+          <img src={logoSrc} alt="" /><div><b>{name}</b><span>Super Admin</span></div>
+          <button type="button" className="sa-close" onClick={() => setMenu(false)} aria-label="Cerrar menú"><X size={18} /></button>
+        </div>
+        <div className="sa-side-list">
+          {GROUPS.map((g) => (
+            <div key={g.title} className="sa-group"><p>{g.title}</p>
+              {g.items.map((i) => <button key={i.id} type="button" className={`${at === i.id ? "on" : ""} ${i.id === "peligro" ? "risk" : ""}`} aria-current={at === i.id ? "page" : undefined} onClick={() => { setMenu(false); onGo(i.id); }}><i.icon size={17} />{i.label}</button>)}
+            </div>
+          ))}
+        </div>
+        <button type="button" className="sa-fold" onClick={() => onFold(!folded)} aria-expanded={!folded} title={folded ? "Mostrar el menú de Super Admin" : "Ocultar el menú"} aria-label={folded ? "Mostrar el menú de Super Admin" : "Ocultar el menú de Super Admin"}><ShieldCheck size={18} /><span>Super Admin</span></button>
+      </nav>
+    </>
+  );
+}
+
+/** SuperAdmin only: the section chosen in the side menu. */
+export function SuperAdminPanel({ at }: { at: SectionId }) {
+  const section = SECTIONS.find((x) => x.id === at)!;
   const qc = useQueryClient();
   const call = useServerFn(demoAdmin);
   const status = useQuery({ queryKey: ["demo-status"], queryFn: () => call({ data: { action: "status" } }) });
@@ -80,7 +110,7 @@ export function SuperAdminPanel() {
       </div>
   );
   const content: Record<SectionId, ReactNode> = {
-    marca: <BrandPanel />, plan: <PlanModePanel />, precios: <PricingPanel />, cobros: <ProviderPanel />, modulos: <ModulesPanel />, factura: <EInvoiceSetup />, cuentas: <RoleLimitsPanel />,
+    marca: <BrandPanel />, contenido: <ContentPanel />, plan: <PlanModePanel />, precios: <PricingPanel />, cobros: <ProviderPanel />, modulos: <ModulesPanel />, factura: <EInvoiceSetup />, cuentas: <RoleLimitsPanel />,
     datos: <>
       {stats}
       <article className="sa-card">
@@ -113,22 +143,7 @@ export function SuperAdminPanel() {
   };
 
   return (
-    <section className="adm-sa rounded-b-2xl rounded-tr-2xl border bg-card">
-      <button type="button" className="sa-open" onClick={() => setMenu(true)} aria-expanded={menu} aria-controls="sa-side">
-        <section.icon size={18} /><span>{section.label}</span><ChevronDown size={18} />
-      </button>
-      {menu && <div className="sa-veil" onClick={() => setMenu(false)} aria-hidden />}
-      <nav id="sa-side" className={`sa-side ${menu ? "open" : ""}`} aria-label="Secciones de Super Admin">
-        <div className="sa-side-head">
-          <img src={logoSrc} alt="" /><div><b>{name}</b><span>Super Admin</span></div>
-          <button type="button" className="sa-close" onClick={() => setMenu(false)} aria-label="Cerrar menú"><X size={18} /></button>
-        </div>
-        {GROUPS.map((g) => (
-          <div key={g.title} className="sa-group"><p>{g.title}</p>
-            {g.items.map((i) => <button key={i.id} type="button" className={`${at === i.id ? "on" : ""} ${i.id === "peligro" ? "risk" : ""}`} aria-current={at === i.id ? "page" : undefined} onClick={() => go(i.id)}><i.icon size={17} />{i.label}</button>)}
-          </div>
-        ))}
-      </nav>
+    <section className="adm-sa rounded-2xl border bg-card">
       <div className="sa-main">
         <header><h2 className="text-2xl text-[var(--amber)]">{section.label}</h2><p className="text-sm text-muted-foreground">{section.help}</p></header>
         {/* Every section stays mounted, so unsaved edits survive moving around the menu. */}

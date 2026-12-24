@@ -6,6 +6,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Pool, PoolConnection, RowDataPacket, ResultSetHeader } from 'mysql2/promise';
 import { database, rows } from './db.server';
 import { readBrand } from './brand.server';
+import { lockFor, readContentStrict, readService } from './site.server';
+import { LOCKED_MSG, panelLocked } from './service';
 import { phoneLabel } from './brand';
 import { canDeliver, canEditMenu, canUseCaja, canUseKitchen, canVoid, canWait, type TeamRole } from './team-rules';
 import {
@@ -33,6 +35,7 @@ export async function requireActor(check: (r: TeamRole) => boolean): Promise<Act
     JOIN user_roles r ON r.user_id=a.id JOIN sessions s ON s.user_id=a.id
     WHERE s.token_hash=? AND s.expires_at>UTC_TIMESTAMP() AND s.version=a.session_version`, [hash]);
   if (!actor) fail('Inicia sesión de nuevo');
+  if (await lockFor(actor!.role)) fail(LOCKED_MSG);
   if (!check(actor!.role)) fail('No tienes permiso para esta acción');
   return actor!;
 }
@@ -63,6 +66,8 @@ export async function nextCounter(conn: Conn, name: string): Promise<number> {
   const [r] = await q<{ n: number }>(conn, 'SELECT LAST_INSERT_ID() AS n');
   return Number(r!.n);
 }
+/** Code of the next order, with the prefix chosen in Super Admin → Contenido. */
+export const nextOrderCode = async (conn: Conn) => { const { prefix } = await readContentStrict(conn); return orderCode(await nextCounter(conn, 'order'), prefix); };
 
 /* ---------------- settings ---------------- */
 async function readJson<T extends object>(conn: Conn, key: string, defaults: T): Promise<T> {
@@ -102,8 +107,8 @@ export async function setPos(p: PosSettings) { await writeJson(database(), 'pos'
 export async function publicPos() {
   try {
     const db = database();
-    const [m, p] = await Promise.all([getModules(db), getPos(db)]);
-    return { tips: m.caja, tipOptions: p.tipOptions };
+    const [m, p, s] = await Promise.all([getModules(db), getPos(db), readService(db)]);
+    return { tips: m.caja && !panelLocked(s), tipOptions: p.tipOptions };
   } catch { return { tips: false, tipOptions: DEFAULT_POS.tipOptions }; }
 }
 
@@ -226,8 +231,8 @@ async function couriers(conn: Conn) {
 /* ---------------- actions ---------------- */
 export async function settingsFor(actor: Actor) {
   const db = database();
-  const [modules, pos] = await Promise.all([getModules(db), getPos(db)]);
-  return { role: actor.role, modules, pos };
+  const [modules, pos, content] = await Promise.all([getModules(db), getPos(db), readContentStrict(db)]);
+  return { role: actor.role, modules, pos, orderPrefix: content.prefix };
 }
 
 /** The till's view: orders of the last 36 hours that still matter, the open session and the riders. */
@@ -245,10 +250,13 @@ export async function queue() {
 
 export async function receive(code: string) {
   const n = parseCode(code);
-  if (!n) fail('Escribe el código del pedido, por ejemplo 142 o HW-0142');
+  if (!n) fail('Escribe el código del pedido, por ejemplo 142');
   return tx(async (c) => {
-    const [row] = await q<{ id: string; status: string; wa_received_at: unknown }>(c, 'SELECT id,status,wa_received_at FROM orders WHERE code=? AND is_demo=0 FOR UPDATE', [orderCode(n!)]);
-    if (!row) fail(`No hay un pedido con el código ${orderCode(n!)}`);
+    // The running number never repeats, so the order is the same whatever prefix was in use that day.
+    const { prefix, oldPrefixes } = await readContentStrict(c);
+    const codes = [prefix, ...oldPrefixes, 'HW'].filter((x, i, all) => all.indexOf(x) === i).map((x) => orderCode(n!, x));
+    const [row] = await q<{ id: string; status: string; wa_received_at: unknown }>(c, `SELECT id,status,wa_received_at FROM orders WHERE code IN (${codes.map(() => '?').join(',')}) AND is_demo=0 FOR UPDATE`, codes);
+    if (!row) fail(`No hay un pedido con el código ${codes[0]}`);
     if (row!.status === 'cancelled') fail('Ese pedido fue cancelado');
     if (!row!.wa_received_at) await run(c, "UPDATE orders SET wa_received_at=UTC_TIMESTAMP(3), status='confirmed', confirmed_at=COALESCE(confirmed_at,UTC_TIMESTAMP(3)), updated_at=UTC_TIMESTAMP(3) WHERE id=?", [row!.id]);
     return oneOrder(c, row!.id);

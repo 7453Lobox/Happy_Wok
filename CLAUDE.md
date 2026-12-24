@@ -12,13 +12,13 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 - Carpeta: `/home/xatrix/web/happywok.xatrix.co/private/happy-wok`.
 - Base de datos: MariaDB 11.4, `xatrix_happytrix_db`.
 - Otros sitios en el mismo VPS: Cuadrados Burger :3000, Garden House :3001, menuyapp :3002, mjautopartes :3007.
-- Versión en producción: **v5.4** (desplegada el 23/12/2026 según el usuario, con los pasos del README). En GitHub (`main`) está la misma versión.
+- Versión en producción: **v5.4** (desplegada el 23/12/2026 según el usuario, con los pasos del README). En GitHub (`main`) está la **v5.5**, con ZIP generado y pendiente de desplegar.
 
 ## Stack
 - TanStack Start + React 19 + Tailwind 4 + MySQL/MariaDB (mysql2). Salida Nitro: `.output/server/index.mjs`.
 - GSAP (animaciones de scroll: Parallax, Reveal, Pinned, Expand, Horizontal), zod, bcryptjs, jspdf, qrcode.
 - Réplica adaptada de "Cuadrados Burger".
-- Comandos: `npm install --legacy-peer-deps`, `npm run test` (122 pruebas en v5.4; 116 en v5.3; 109 en v5.2; 108 en v5.1; 69 en v3.2), `npm run build`, `npm run account`.
+- Comandos: `npm install --legacy-peer-deps`, `npm run test` (137 pruebas en v5.5; 122 en v5.4; 116 en v5.3; 109 en v5.2; 108 en v5.1; 69 en v3.2), `npm run build`, `npm run account`.
 - Conector de impresoras para Windows en `connector/` (se compila con `connector/build.sh`; genera `public/downloads/Conector-Impresoras-HappyWok.zip`, que sí va en git porque el panel lo ofrece).
 
 ## Funcionalidad
@@ -42,6 +42,11 @@ Contexto para futuras sesiones. Escribir siempre en **español**.
 
 - Super Admin (v5.3): menú lateral en `SuperAdminPanel.tsx` (`GROUPS` + `content`). Marca en `src/lib/brand.ts` (reglas y valores de fábrica), `brand.server.ts` (`readBrand`), `brand-context.tsx` (`useBrand()` en pantallas) y `currentBrand()` solo para tickets en el navegador. No escribir nombre, WhatsApp, dirección ni colores del restaurante en el código.
 - Cobros y contacto (v5.4): datos del proveedor (nombre, WhatsApp, cuentas) en `src/lib/provider.ts` y `provider.server.ts` (`readProvider`), guardados en `site_settings.provider`. No escribir el WhatsApp ni las cuentas del proveedor en otras partes. La frase corta del plan es `Plan.desc` en `pricing`.
+- Contenido (v5.5): `src/lib/content.ts` (textos de fábrica, fotos, dominio, prefijo), `site.server.ts` (`readContent`), `site-context.tsx` (`useSiteContent()`), pantalla `ContentPanel.tsx`. No escribir textos de la landing, el dominio ni el prefijo en el código. `orderCode(n, prefix)`; Caja busca también con los prefijos anteriores.
+- Servicio (v5.5): `src/lib/service.ts` (reglas) y `service.server.ts` (pagos, fechas), en `site_settings.service`; pantalla `ServicePanel.tsx` (Super Admin → Plan y sitio → Gestionar). Suspendido = web como Digital Esencial y panel bloqueado para todos menos el SuperAdmin (`lockFor` en el servidor). Mantenimiento y Eliminar responden 503 con `ClosedPage`. Eliminar no borra datos y se puede restaurar. Nada se suspende solo al vencer.
+- Toda función nueva del servidor para el equipo debe pasar por `requireActor` o `lockFor`, para respetar la suspensión.
+- QR de Instagram (v5.5) al final de los comprobantes (`instagramLines` en `tickets.ts`); se configura en Menú Digital QR (`brand.igQr`, `brand.igText`).
+- El menú del Super Admin va fuera de la ventana, fijo a la izquierda (cajón por debajo de 1100 px); ya no hay pestaña Super Admin.
 - Dirección del producto: el Super Admin se llevará a MenuyApp (multiempresa, proyecto aparte). Happy Wok es un restaurante personalizado, no una plantilla.
 
 ## Precios vigentes (valores de fábrica en `src/lib/billing.ts`; desde v5.1 el SuperAdmin los edita en «Planes y precios», guardados en `site_settings.pricing`, historial en `pricing_log`; servidor: `readPricing` en `billing.server.ts`)
@@ -87,6 +92,7 @@ systemctl restart happywok.service
 ## Pendientes conocidos
 - Probar el conector de impresoras (.exe) en el PC de caja con la impresora real del cliente (modelo aún desconocido).
 - Revisar el responsive en móviles.
+- Probar en papel (58 y 80 mm) el QR de Instagram de la factura.
 - Tras desplegar v5.4: escribir las cuentas en Cobros y contacto, revisar las fechas reales de la suscripción y hacer un pedido de prueba en producción.
 - Multi-Sedes: la app todavía maneja una sola sede (`SEDES[0]`) y el cobro no suma las sedes adicionales; falta desarrollarlo antes de venderlo.
 - Fase 3: hecha con Factus; falta probar con credenciales del sandbox real e implementar Alegra y Siigo.

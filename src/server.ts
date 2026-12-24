@@ -44,12 +44,23 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+/** Site in maintenance or closed: the page is shown with 503, so search engines do not index it as the real one. */
+function closedStatus(response: Response): Response {
+  if (!response.headers.has("x-hw-closed")) return response;
+  const headers = new Headers(response.headers);
+  headers.delete("x-hw-closed");
+  headers.set("cache-control", "no-store");
+  const html = (headers.get("content-type") ?? "").includes("text/html");
+  if (html) headers.set("retry-after", "3600");
+  return new Response(response.body, { status: html && response.status === 200 ? 503 : response.status, headers });
+}
+
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      return closedStatus(await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {

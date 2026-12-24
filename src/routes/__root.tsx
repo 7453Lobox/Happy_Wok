@@ -1,9 +1,10 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import {
   Outlet,
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -12,9 +13,12 @@ import { useEffect, type ReactNode } from "react";
 
 import { Toaster } from "@/components/ui/sonner";
 import { appClient } from "@/lib/app-client";
+import type { SiteInfo } from "@/lib/site.functions";
 import appCss from "../styles.css?url";
 import { brandInfo, brandLogoUrl, DEFAULT_BRAND } from "@/lib/brand";
 import { BrandProvider, brandQuery } from "@/lib/brand-context";
+import { DEFAULT_SITE, siteQuery } from "@/lib/site-context";
+import { ClosedPage } from "@/components/site/ClosedPage";
 
 
 function NotFoundComponent() {
@@ -78,7 +82,13 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
-  loader: async ({ context }) => ({ brand: await context.queryClient.ensureQueryData(brandQuery).catch(() => DEFAULT_BRAND) }),
+  loader: async ({ context }) => {
+    const [brand, site] = await Promise.all([
+      context.queryClient.ensureQueryData(brandQuery).catch(() => DEFAULT_BRAND),
+      context.queryClient.ensureQueryData(siteQuery).catch(() => DEFAULT_SITE),
+    ]);
+    return { brand, site };
+  },
   head: ({ loaderData }) => {
     const b = loaderData?.brand ?? DEFAULT_BRAND, info = brandInfo(b);
     return {
@@ -119,9 +129,17 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Maintenance and closed site: covers every public page. The panel and the password reset stay reachable. */
+function SiteGate({ initial, children }: { initial: SiteInfo; children: ReactNode }) {
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const { data: site } = useQuery({ ...siteQuery, initialData: initial, refetchInterval: 60_000 });
+  if (site.state === "open" || /^\/(admin|auth|reset-password)/.test(path)) return children;
+  return <ClosedPage state={site.state} title={site.title} text={site.text} />;
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const { brand } = Route.useLoaderData();
+  const { brand, site } = Route.useLoaderData();
   const router = useRouter();
   // iPhone/iPad: Safari zooms in when a field gets focus and stays zoomed (the page looks pushed to the right).
   // maximum-scale=1 stops only that automatic zoom on iOS; pinch-to-zoom still works there. Android is left as is.
@@ -142,7 +160,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <BrandProvider initial={brand}><Outlet /></BrandProvider>
+      <BrandProvider initial={brand}><SiteGate initial={site}><Outlet /></SiteGate></BrandProvider>
       <Toaster />
     </QueryClientProvider>
   );
